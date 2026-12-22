@@ -42,3 +42,6 @@ next-env.d.ts
 
 # local database
 .pglite/
+
+# local duplicate checkout used by the running dev server
+/repos/
