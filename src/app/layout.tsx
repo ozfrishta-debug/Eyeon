@@ -14,15 +14,20 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  title: "LiveSpot — Live photos from anywhere",
-  description: "Request a real-time photo from any place on Earth, fulfill nearby bounties, and rate local businesses.",
+  title: "EyeOn — Live photos and reviews from anywhere",
+  description: "Request live photos, videos, and business reviews from anywhere, then fulfill nearby requests.",
+  applicationName: "EyeOn",
+  appleWebApp: {
+    title: "EyeOn",
+    capable: true,
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
       <head>
-        <meta property="og:title" content="LiveSpot" />
+        <meta property="og:title" content="EyeOn" />
         <meta property="og:image" content="/og.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
         <meta property="og:image:width" content="1200" />

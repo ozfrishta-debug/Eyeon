@@ -192,6 +192,13 @@ button, input, textarea, select {
   padding: 8px 12px;
 }
 
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex: none;
+}
+
 .brand strong {
   font-family: var(--font-fraunces), serif;
   font-size: 20px;

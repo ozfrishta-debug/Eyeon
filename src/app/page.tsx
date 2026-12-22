@@ -1,5 +1,5 @@
-import LiveSpotApp from "@/components/LiveSpotApp";
+import EyeOnApp from "@/components/EyeOnApp";
 
 export default function Home() {
-  return <LiveSpotApp />;
+  return <EyeOnApp />;
 }

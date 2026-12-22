@@ -1,6 +1,6 @@
-# LiveSpot
+# EyeOn
 
-LiveSpot is a mobile-first demo app for requesting real-time photos and videos from anywhere in the world, fulfilling nearby requests, and rating local businesses.
+EyeOn is a mobile-first demo app for requesting real-time photos and videos from anywhere in the world, fulfilling nearby requests, and rating local businesses.
 
 ## Demo Mode
 

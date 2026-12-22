@@ -47,7 +47,7 @@ type BusinessDetail = {
   openRequests: PhotoRequest[];
 };
 
-export default function LiveSpotApp() {
+export default function EyeOnApp() {
   const [me, setMe] = useState<UserPublic | null>(null);
   const [requests, setRequests] = useState<PhotoRequest[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -282,7 +282,13 @@ export default function LiveSpotApp() {
 
       <header className="topbar">
         <div className="brand">
-          <strong>LiveSpot</strong>
+          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 28.2S7.2 20.4 7.2 13.6a8.8 8.8 0 1 1 17.6 0C24.8 20.4 16 28.2 16 28.2Z" fill="#ff7a45" />
+            <ellipse cx="16" cy="13.2" rx="5.6" ry="3.7" fill="#10141c" />
+            <circle cx="16" cy="13.2" r="2.15" fill="#f4efe6" />
+            <circle cx="16.7" cy="12.55" r="0.65" fill="#ff7a45" />
+          </svg>
+          <strong>EyeOn</strong>
           <span className="demo-pill">Demo Mode</span>
         </div>
         <button className="wallet-chip" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>
@@ -693,11 +699,11 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
 }
 
 function mediaFilename(blob: Blob, isVideo: boolean) {
-  if (!isVideo) return "livespot.jpg";
+  if (!isVideo) return "eyeon.jpg";
   if (blob instanceof File && blob.name) return blob.name;
-  if (blob.type.includes("mp4")) return "livespot.mp4";
-  if (blob.type.includes("quicktime")) return "livespot.mov";
-  return "livespot.webm";
+  if (blob.type.includes("mp4")) return "eyeon.mp4";
+  if (blob.type.includes("quicktime")) return "eyeon.mov";
+  return "eyeon.webm";
 }
 
 function MediaView({ request, compact = false }: { request: PhotoRequest; compact?: boolean }) {
