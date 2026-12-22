@@ -145,6 +145,8 @@ type SeedRequest = {
   posterUrl?: string;
   locationMode?: "gps" | "demo";
   ageMinutes?: number;
+  reviewStars?: number;
+  reviewBody?: string;
 };
 
 const REQUESTS: SeedRequest[] = [
@@ -339,6 +341,7 @@ export async function ensureSeeded() {
   }
   await seeding;
   await ensureTierExamples();
+  await ensureReviewExamples();
   await refreshSeedExpiry();
 }
 
@@ -495,14 +498,15 @@ async function insertSeedRequest(req: SeedRequest) {
     `insert into requests (
        id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, request_type, media_kind, status,
        expires_at, created_at, fulfilled_at, photographer_id, photo_url, poster_url, capture_lat, capture_lng,
-       location_mode, captured_at
+       location_mode, captured_at, review_stars, review_body
      ) values (
        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
        now() + interval '7 days',
        now() - ($17 || ' minutes')::interval,
        case when $12 then now() - interval '40 minutes' else null end,
        $13,$14,$15,$4,$5,$16,
-       case when $12 then now() - interval '40 minutes' else null end
+       case when $12 then now() - interval '40 minutes' else null end,
+       $18,$19
      )
      on conflict (id) do nothing`,
     [
@@ -523,6 +527,8 @@ async function insertSeedRequest(req: SeedRequest) {
       req.posterUrl ?? null,
       req.locationMode ?? null,
       String(req.ageMinutes ?? 180),
+      req.reviewStars ?? null,
+      req.reviewBody ?? null,
     ],
   );
 }
@@ -552,8 +558,90 @@ async function ensureTierExamples() {
   }
 }
 
+const REVIEW_REQUESTS: SeedRequest[] = [
+  {
+    id: "req_review_ichiran",
+    requesterId: "usr_seed_mia",
+    businessId: "biz_ichiran",
+    lat: 35.6646,
+    lng: 139.6948,
+    placeName: "Ichiran Shibuya, Tokyo",
+    prompt: "Need a live take on wait time, broth, and how busy the booths are.",
+    bounty: 500,
+    requestType: "business_review",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 10,
+  },
+  {
+    id: "req_review_borough_free",
+    requesterId: "usr_seed_jonas",
+    businessId: "biz_borough",
+    lat: 51.5084,
+    lng: -0.0864,
+    placeName: "Borough Market, London",
+    prompt: "Please review the market hall crowd, stall quality, and cleanliness.",
+    bounty: 0,
+    requestType: "business_review",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 11,
+  },
+  {
+    id: "req_review_katz_fulfilled",
+    requesterId: "usr_seed_noah",
+    businessId: "biz_katz",
+    lat: 40.7223,
+    lng: -73.9874,
+    placeName: "Katz's Delicatessen, New York",
+    prompt: "Live review of the pastrami counter, wait, and room.",
+    bounty: 300,
+    requestType: "business_review",
+    mediaKind: "photo",
+    status: "fulfilled",
+    photographerId: "usr_seed_lea",
+    locationMode: "gps",
+    reviewStars: 5,
+    reviewBody: "Ticket line moved quickly, pastrami was hot, and the counter stayed clean even at lunch.",
+  },
+];
+
+async function ensureReviewExamples() {
+  for (const req of REVIEW_REQUESTS) {
+    await insertSeedRequest(req);
+    if (req.status === "open") {
+      await sql(
+        `update requests
+         set lat = $2, lng = $3, place_name = $4, prompt = $5, bounty_cents = $6,
+             request_type = 'business_review', media_kind = 'photo',
+             created_at = now() - ($7 || ' minutes')::interval
+         where id = $1 and status = 'open' and photographer_id is null`,
+        [req.id, req.lat, req.lng, req.placeName, req.prompt, req.bounty, String(req.ageMinutes ?? 10)],
+      );
+    }
+  }
+  await sql(
+    `insert into reviews (
+       id, business_id, user_id, stars, body, live_verified, media_url, media_kind, request_id, location_mode, captured_at
+     ) values (
+       'rev_live_katz', 'biz_katz', 'usr_seed_lea', 5,
+       'Ticket line moved quickly, pastrami was hot, and the counter stayed clean even at lunch.',
+       true, null, null, 'req_review_katz_fulfilled', 'gps', now() - interval '40 minutes'
+     )
+     on conflict (business_id, user_id) do update set
+       stars = excluded.stars,
+       body = excluded.body,
+       live_verified = true,
+       media_url = excluded.media_url,
+       media_kind = excluded.media_kind,
+       request_id = excluded.request_id,
+       location_mode = excluded.location_mode,
+       captured_at = excluded.captured_at`,
+  );
+}
+
 async function refreshSeedExpiry() {
-  const ids = [...REQUESTS, ...TIER_REQUESTS].map((req) => req.id);
+  const ids = [...REQUESTS, ...TIER_REQUESTS, ...REVIEW_REQUESTS].map((req) => req.id);
   const placeholders = ids.map((_, index) => `$${index + 1}`).join(", ");
   await sql(
     `update requests

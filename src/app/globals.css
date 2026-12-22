@@ -76,6 +76,14 @@ button, input, textarea, select {
   white-space: nowrap;
 }
 
+.live-badge {
+  display: inline-block;
+  color: var(--teal);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
 .type-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

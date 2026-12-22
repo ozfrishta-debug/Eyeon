@@ -19,6 +19,7 @@ The app uses PGlite locally and Postgres when `DATABASE_URL` is set.
 
 - Browse open media requests and recent live photos and videos on a world map
 - Search for a place or tap the map to drop a pin
-- Request a Free Photo, Paid Photo ($1), Special Request, Free Video, or Paid Video
+- Request a Free Photo, Paid Photo ($1), Special Request, Free Video, Paid Video, or Business Review
 - Fulfill photo requests with the camera or an uploaded image, and video requests with a recorded or uploaded clip
-- Rate businesses and request live media at a specific place
+- Fulfill a Business Review with stars, a written live review, and an optional photo or video
+- Rate businesses and request live media or a live review at a specific place

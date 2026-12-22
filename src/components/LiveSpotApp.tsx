@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Business, LedgerEntry, PhotoRequest, RequestType, Review, UserPublic } from "@/lib/types";
 import { BOUNTY_PRESETS, CATEGORIES, EXPIRY_OPTIONS, REQUEST_TYPES, requestBadge } from "@/lib/types";
 import { api, compressImage, formatStamp, money, timeAgo, timeLeft } from "@/lib/format";
+import { haversineKm } from "@/lib/validate";
 
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
 
@@ -66,11 +67,13 @@ export default function LiveSpotApp() {
   const [requestFilter, setRequestFilter] = useState<"open" | "fulfilled">("open");
   const [requestSort, setRequestSort] = useState<"newest" | "bounty">("newest");
   const [typeFilter, setTypeFilter] = useState<"all" | RequestType>("all");
+  const [createIntent, setCreateIntent] = useState<RequestType | null>(null);
   const [bizQuery, setBizQuery] = useState("");
   const [bizCategory, setBizCategory] = useState("All");
   const [detail, setDetail] = useState<BusinessDetail | null>(null);
   const eventId = useRef(0);
   const toastTimer = useRef(0);
+  const placeLookup = useRef(0);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -165,15 +168,19 @@ export default function LiveSpotApp() {
   }
 
   async function dropPin(lat: number, lng: number) {
+    const lookup = ++placeLookup.current;
     setDraftPin({ lat, lng });
     setFlyTo({ lat, lng, zoom: 14 });
     setSheetCollapsed(false);
+    setCreateIntent(null);
     setSheet(pinMode === "business" ? { kind: "create-business" } : { kind: "create-request" });
     try {
       const data = await api<{ label: string; city: string }>(`/api/geocode?lat=${lat}&lng=${lng}`);
+      if (lookup !== placeLookup.current) return;
       setPlaceName(data.label.split(",").slice(0, 3).join(","));
       setCityGuess(data.city);
     } catch {
+      if (lookup !== placeLookup.current) return;
       setPlaceName(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
     }
   }
@@ -202,6 +209,7 @@ export default function LiveSpotApp() {
       requests={visibleRequests}
       allRequests={requests}
       businesses={visibleBusinesses}
+      allBusinesses={businesses}
       ledger={ledger}
       selectedRequest={selectedRequest}
       selectedBusiness={selectedBusiness}
@@ -214,6 +222,7 @@ export default function LiveSpotApp() {
       draftPin={draftPin}
       placeName={placeName}
       cityGuess={cityGuess}
+      initialRequestType={createIntent}
       onTab={(next) => {
         setTab(next);
         setSheetCollapsed(false);
@@ -229,15 +238,20 @@ export default function LiveSpotApp() {
       onOpenRequest={openRequest}
       onOpenBusiness={openBusiness}
       onClose={() => setSheet({ kind: "list" })}
-      onPlaceName={setPlaceName}
+      onPlaceName={(value) => {
+        placeLookup.current += 1;
+        setPlaceName(value);
+      }}
       onRefresh={refresh}
       onToast={showToast}
       onMe={setMe}
-      onStartRequestAtBusiness={(business) => {
+      onStartRequestAtBusiness={(business, intent = null) => {
+        placeLookup.current += 1;
         setDraftPin({ lat: business.lat, lng: business.lng });
         setPlaceName(`${business.name}, ${business.city}`);
         setCityGuess(business.city);
         setPinMode("request");
+        setCreateIntent(intent);
         setSheet({ kind: "create-request" });
         setFlyTo({ lat: business.lat, lng: business.lng, zoom: 15 });
       }}
@@ -401,6 +415,7 @@ function Panel(props: {
   requests: PhotoRequest[];
   allRequests: PhotoRequest[];
   businesses: Business[];
+  allBusinesses: Business[];
   ledger: LedgerEntry[];
   selectedRequest: PhotoRequest | null;
   selectedBusiness: Business | null;
@@ -413,6 +428,7 @@ function Panel(props: {
   draftPin: { lat: number; lng: number } | null;
   placeName: string;
   cityGuess: string;
+  initialRequestType: RequestType | null;
   linkedBusinessId: string | null;
   onTab: (tab: Tab) => void;
   onRequestFilter: (value: "open" | "fulfilled") => void;
@@ -427,7 +443,7 @@ function Panel(props: {
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
   onMe: (user: UserPublic) => void;
-  onStartRequestAtBusiness: (business: Business) => void;
+  onStartRequestAtBusiness: (business: Business, intent?: RequestType | null) => void;
 }) {
   const { sheet, tab } = props;
 
@@ -515,21 +531,46 @@ function BusinessList(props: Parameters<typeof Panel>[0]) {
 
 function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
   const [prompt, setPrompt] = useState("");
-  const [requestType, setRequestType] = useState<RequestType>("special_request");
-  const [bounty, setBounty] = useState(300);
+  const [requestType, setRequestType] = useState<RequestType>(props.initialRequestType ?? "special_request");
+  const [bounty, setBounty] = useState(props.initialRequestType === "business_review" ? 0 : 300);
   const [custom, setCustom] = useState("");
   const [expiryId, setExpiryId] = useState<(typeof EXPIRY_OPTIONS)[number]["id"]>("2h");
   const [busy, setBusy] = useState(false);
-  const customPrice = requestType === "special_request" || requestType === "paid_video";
+  const [pickedBusinessId, setPickedBusinessId] = useState<string | null>(props.linkedBusinessId);
+  const [businessName, setBusinessName] = useState("");
+  const reviewRequest = requestType === "business_review";
+  const customPrice = requestType === "special_request" || requestType === "paid_video" || reviewRequest;
   const lockedPrice = requestType === "free_photo" || requestType === "free_video" ? 0 : requestType === "paid_photo_1" ? 100 : null;
+  const nearbyBusinesses = useMemo(() => {
+    if (!props.draftPin) return [];
+    return props.allBusinesses
+      .map((item) => ({ item, km: haversineKm(props.draftPin!.lat, props.draftPin!.lng, item.lat, item.lng) }))
+      .filter((entry) => entry.km <= 3)
+      .sort((a, b) => a.km - b.km)
+      .slice(0, 6);
+  }, [props.allBusinesses, props.draftPin]);
+  const linkedBusiness = props.allBusinesses.find((item) => item.id === (pickedBusinessId ?? props.linkedBusinessId)) ?? null;
+
+  useEffect(() => {
+    if (requestType === "business_review") {
+      setBounty(0);
+      setCustom("");
+    }
+  }, [requestType]);
 
   async function submit() {
     if (!props.draftPin) return;
     setBusy(true);
     try {
       const bountyCents = lockedPrice ?? (custom ? Math.round(Number(custom) * 100) : bounty);
-      if (bountyCents == null || !Number.isInteger(bountyCents) || (customPrice && bountyCents <= 0)) {
-        props.onToast("Set a price above $0");
+      if (bountyCents == null || !Number.isInteger(bountyCents) || bountyCents < 0 || (customPrice && !reviewRequest && bountyCents <= 0)) {
+        props.onToast(reviewRequest ? "Choose Free or a price of $0 or more" : "Set a price above $0");
+        setBusy(false);
+        return;
+      }
+      const typedBusinessName = businessName.trim();
+      if (reviewRequest && !typedBusinessName && !pickedBusinessId && !props.linkedBusinessId) {
+        props.onToast("Pick a nearby business or enter a business name");
         setBusy(false);
         return;
       }
@@ -544,7 +585,13 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           requestType,
           bountyCents,
           expiryId,
-          businessId: props.linkedBusinessId,
+          businessId: reviewRequest
+            ? typedBusinessName
+              ? null
+              : pickedBusinessId ?? props.linkedBusinessId
+            : props.linkedBusinessId,
+          businessName: reviewRequest ? typedBusinessName || linkedBusiness?.name || null : null,
+          city: props.cityGuess,
         }),
       });
       props.onMe(data.me);
@@ -561,7 +608,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
   return (
     <div className="stack">
       <div className="spread">
-        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Request live media</h2>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Create a request</h2>
         <button className="tiny" onClick={props.onClose}>Close</button>
       </div>
       <div className="type-grid">
@@ -577,11 +624,53 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           </button>
         ))}
       </div>
+      {reviewRequest && (
+        <div className="stack">
+          <strong>Business to review</strong>
+          {linkedBusiness && !businessName.trim() && <div className="muted">Linked to {linkedBusiness.name}, {linkedBusiness.city}</div>}
+          {nearbyBusinesses.length > 0 && (
+            <div className="row" style={{ flexWrap: "wrap" }}>
+              {nearbyBusinesses.map(({ item, km }) => (
+                <button
+                  key={item.id}
+                  className={`chip ${pickedBusinessId === item.id ? "active" : ""}`}
+                  onClick={() => {
+                    setPickedBusinessId(item.id);
+                    setBusinessName("");
+                    props.onPlaceName(`${item.name}, ${item.city}`);
+                  }}
+                >
+                  {item.name} · {km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`}
+                </button>
+              ))}
+            </div>
+          )}
+          <input
+            className="field"
+            value={businessName}
+            onChange={(e) => {
+              setBusinessName(e.target.value);
+              if (e.target.value.trim()) setPickedBusinessId(null);
+            }}
+            placeholder="Or enter a business name"
+          />
+        </div>
+      )}
       <input className="field" value={props.placeName} onChange={(e) => props.onPlaceName(e.target.value)} placeholder="Place name" />
-      <textarea className="area" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={props.linkedBusinessId ? "Is there a line right now? How full is the patio?" : "What do you want to see right now? Weather, crowd, sunset, street view…"} />
+      <textarea
+        className="area"
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        placeholder={reviewRequest ? "What should the live review cover? Wait time, food, service, vibe, cleanliness…" : props.linkedBusinessId ? "Is there a line right now? How full is the patio?" : "What do you want to see right now? Weather, crowd, sunset, street view…"}
+      />
       {customPrice ? (
         <>
           <div className="row" style={{ flexWrap: "wrap" }}>
+            {reviewRequest && (
+              <button className={`chip ${!custom && bounty === 0 ? "active" : ""}`} onClick={() => { setBounty(0); setCustom(""); }}>
+                Free
+              </button>
+            )}
             {BOUNTY_PRESETS.map((item) => (
               <button key={item} className={`chip ${!custom && bounty === item ? "active" : ""}`} onClick={() => { setBounty(item); setCustom(""); }}>
                 {money(item)}
@@ -598,7 +687,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           <button key={item.id} className={`chip ${expiryId === item.id ? "active" : ""}`} onClick={() => setExpiryId(item.id)}>{item.label}</button>
         ))}
       </div>
-      <button className="primary" disabled={busy} onClick={submit}>{busy ? "Posting…" : lockedPrice === 0 ? "Post free request" : "Post request"}</button>
+      <button className="primary" disabled={busy} onClick={submit}>{busy ? "Posting…" : bounty === 0 && reviewRequest && !custom ? "Post free review request" : lockedPrice === 0 ? "Post free request" : "Post request"}</button>
     </div>
   );
 }
@@ -705,9 +794,18 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
       {request.businessId && (
         <button className="ghost" onClick={() => props.onOpenBusiness(request.businessId!)}>View business</button>
       )}
-      {request.status === "fulfilled" && request.photoUrl && (
+      {request.status === "fulfilled" && request.requestType === "business_review" && (
+        <div className="card">
+          <div className="spread">
+            <strong>{request.reviewStars ?? "–"} ★</strong>
+            <span className="live-badge">Live Verified Review</span>
+          </div>
+          {request.reviewBody && <p>{request.reviewBody}</p>}
+        </div>
+      )}
+      {request.status === "fulfilled" && (request.photoUrl || request.requestType === "business_review") && (
         <>
-          <MediaView request={request} />
+          {request.photoUrl && <MediaView request={request} />}
           <div className="muted">
             {request.locationMode === "gps" ? "GPS Verified" : "Demo Location"} · {request.photographerName}
           </div>
@@ -717,7 +815,11 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
         </>
       )}
       {request.status === "open" && !mine && <FulfillForm request={request} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
-      {request.status === "open" && mine && <p className="muted">Waiting for someone at this location to send live {request.mediaKind === "video" ? "video" : "photo"}.</p>}
+      {request.status === "open" && mine && (
+        <p className="muted">
+          Waiting for someone at this location to send {request.requestType === "business_review" ? "a live review" : request.mediaKind === "video" ? "live video" : "a live photo"}.
+        </p>
+      )}
     </div>
   );
 }
@@ -742,7 +844,11 @@ function FulfillForm({
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
-  const isVideo = request.mediaKind === "video";
+  const isReview = request.requestType === "business_review";
+  const [reviewStars, setReviewStars] = useState(5);
+  const [reviewText, setReviewText] = useState("");
+  const [reviewMedia, setReviewMedia] = useState<"photo" | "video">("photo");
+  const isVideo = isReview ? reviewMedia === "video" : request.mediaKind === "video";
 
   useEffect(() => () => streamRef.current?.getTracks().forEach((track) => track.stop()), []);
 
@@ -804,6 +910,19 @@ function FulfillForm({
 
   async function onFile(file: File | undefined) {
     if (!file) return;
+    if (isReview) {
+      const videoFile = file.type.startsWith("video/");
+      setReviewMedia(videoFile ? "video" : "photo");
+      if (videoFile) {
+        if (file.size > 12_000_000) {
+          onToast("Video must be under 12 MB");
+          return;
+        }
+        setBlob(file);
+        setPreview(URL.createObjectURL(file));
+        return;
+      }
+    }
     if (isVideo) {
       if (file.size > 12_000_000) {
         onToast("Video must be under 12 MB");
@@ -819,7 +938,12 @@ function FulfillForm({
   }
 
   async function submit(mode: "gps" | "demo") {
-    if (!blob) {
+    if (isReview) {
+      if (reviewText.trim().length < 8) {
+        onToast("Write a short live review first");
+        return;
+      }
+    } else if (!blob) {
       onToast(isVideo ? "Record or upload a video first" : "Take or upload a photo first");
       return;
     }
@@ -841,7 +965,11 @@ function FulfillForm({
         }
       }
       const form = new FormData();
-      form.set("media", blob, mediaFilename(blob, isVideo));
+      if (blob) form.set("media", blob, mediaFilename(blob, isVideo));
+      if (isReview) {
+        form.set("stars", String(reviewStars));
+        form.set("reviewBody", reviewText.trim());
+      }
       form.set("lat", String(lat));
       form.set("lng", String(lng));
       form.set("locationMode", locationMode);
@@ -851,8 +979,8 @@ function FulfillForm({
       await onDone();
       onToast(
         request.bountyCents > 0
-          ? `${isVideo ? "Video" : "Photo"} submitted. ${money(request.bountyCents)} added to your Demo Wallet.`
-          : `${isVideo ? "Video" : "Photo"} submitted.`,
+          ? `${isReview ? "Review" : isVideo ? "Video" : "Photo"} submitted. ${money(request.bountyCents)} added to your Demo Wallet.`
+          : `${isReview ? "Review" : isVideo ? "Video" : "Photo"} submitted.`,
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Could not submit photo");
@@ -863,7 +991,23 @@ function FulfillForm({
 
   return (
     <div className="stack">
-      <h3 style={{ margin: 0 }}>{isVideo ? "Record the live video" : "Take the live photo"}</h3>
+      <h3 style={{ margin: 0 }}>{isReview ? "Write the live review" : isVideo ? "Record the live video" : "Take the live photo"}</h3>
+      {isReview && (
+        <>
+          <div className="row" style={{ flexWrap: "wrap" }}>
+            {[1, 2, 3, 4, 5].map((value) => (
+              <button key={value} className={`chip ${reviewStars === value ? "active" : ""}`} onClick={() => setReviewStars(value)}>{value} ★</button>
+            ))}
+          </div>
+          <textarea
+            className="area"
+            value={reviewText}
+            onChange={(e) => setReviewText(e.target.value)}
+            placeholder="Vibe, wait time, food or service, cleanliness, and your honest take"
+          />
+          <p className="muted">Optional live photo or short video</p>
+        </>
+      )}
       {cameraOn && <video ref={videoRef} className="camera-preview" playsInline muted />}
       {preview && !isVideo && <img className="photo-hero" src={preview} alt="Selected live photo preview" />}
       {preview && isVideo && <video className="photo-hero" src={preview} controls playsInline />}
@@ -873,18 +1017,18 @@ function FulfillForm({
         {cameraOn && isVideo && !recording && <button className="ghost" onClick={startRecording}>Start recording</button>}
         {recording && <button className="ghost" onClick={stopRecording}>Stop recording</button>}
         <label className="ghost" style={{ display: "inline-block" }}>
-          {isVideo ? "Camera capture" : "Camera capture"}
+          Camera capture
           <input
             hidden
             type="file"
-            accept={isVideo ? "video/*" : "image/*"}
+            accept={isReview ? "image/*,video/*" : isVideo ? "video/*" : "image/*"}
             capture="environment"
             onChange={(e) => onFile(e.target.files?.[0])}
           />
         </label>
         <label className="ghost" style={{ display: "inline-block" }}>
-          {isVideo ? "Upload video" : "Upload photo"}
-          <input hidden type="file" accept={isVideo ? "video/*" : "image/*"} onChange={(e) => onFile(e.target.files?.[0])} />
+          {isReview ? "Upload photo or video" : isVideo ? "Upload video" : "Upload photo"}
+          <input hidden type="file" accept={isReview ? "image/*,video/*" : isVideo ? "video/*" : "image/*"} onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
       </div>
       <button className="primary" disabled={busy} onClick={() => submit("gps")}>Submit with GPS if available</button>
@@ -964,7 +1108,10 @@ function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
         {business.reviewCount ? `${business.avgRating.toFixed(1)} ★ · ${business.reviewCount} reviews` : "No ratings yet"}
       </div>
       <p>{business.description}</p>
-      <button className="primary" onClick={() => props.onStartRequestAtBusiness(business)}>Request Live Media Here</button>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <button className="primary" onClick={() => props.onStartRequestAtBusiness(business)}>Request Live Media Here</button>
+        <button className="primary" onClick={() => props.onStartRequestAtBusiness(business, "business_review")}>Request Live Review</button>
+      </div>
       {(props.detail?.photos.length ?? 0) > 0 && (
         <div className="stack">
           <strong>Recent live media</strong>
@@ -1003,8 +1150,18 @@ function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
               <strong>{review.displayName}</strong>
               <span className="stars">{review.stars} ★</span>
             </div>
+            {review.liveVerified && <div className="live-badge">Live Verified Review</div>}
             {review.body && <div>{review.body}</div>}
-            <div className="muted">{timeAgo(review.createdAt)}</div>
+            {review.mediaUrl && review.mediaKind === "video" && (
+              <video className="media-compact" src={review.mediaUrl} controls playsInline preload="metadata" />
+            )}
+            {review.mediaUrl && review.mediaKind !== "video" && (
+              <img className="media-compact" src={review.mediaUrl} alt={`Live review photo from ${review.displayName}`} />
+            )}
+            <div className="muted">
+              {review.liveVerified ? `${review.locationMode === "gps" ? "GPS Verified" : "Demo Location"} · ` : ""}
+              {timeAgo(review.createdAt)}
+            </div>
           </div>
         ))}
       </div>

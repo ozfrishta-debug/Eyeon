@@ -28,6 +28,8 @@ type RequestRow = {
   location_mode: PhotoRequest["locationMode"];
   captured_at: string | Date | null;
   extra_tip_cents: number;
+  review_stars: number | null;
+  review_body: string | null;
 };
 
 type BusinessRow = {
@@ -77,6 +79,8 @@ function mapRequest(row: RequestRow): PhotoRequest {
     locationMode: row.location_mode,
     capturedAt: iso(row.captured_at),
     extraTipCents: Number(row.extra_tip_cents),
+    reviewStars: row.review_stars == null ? null : Number(row.review_stars),
+    reviewBody: row.review_body,
   };
 }
 
@@ -178,8 +182,14 @@ export async function listReviews(businessId: string): Promise<Review[]> {
     stars: number;
     body: string;
     created_at: string | Date;
+    live_verified: boolean | null;
+    media_url: string | null;
+    media_kind: string | null;
+    location_mode: Review["locationMode"];
+    captured_at: string | Date | null;
   }>(
-    `select rv.id, rv.business_id, rv.user_id, u.display_name, rv.stars, rv.body, rv.created_at
+    `select rv.id, rv.business_id, rv.user_id, u.display_name, rv.stars, rv.body, rv.created_at,
+            rv.live_verified, rv.media_url, rv.media_kind, rv.location_mode, rv.captured_at
      from reviews rv join users u on u.id = rv.user_id
      where rv.business_id = $1
      order by rv.created_at desc
@@ -194,6 +204,11 @@ export async function listReviews(businessId: string): Promise<Review[]> {
     stars: Number(row.stars),
     body: row.body,
     createdAt: iso(row.created_at)!,
+    liveVerified: Boolean(row.live_verified),
+    mediaUrl: row.media_url,
+    mediaKind: row.media_kind === "video" ? "video" : row.media_kind === "photo" ? "photo" : null,
+    locationMode: row.location_mode,
+    capturedAt: iso(row.captured_at),
   }));
 }
 
