@@ -94,7 +94,7 @@ const BUSINESSES = [
   {
     id: "biz_opera_bar",
     name: "Opera Bar",
-    category: "Restaurants",
+    category: "Nightlife",
     city: "Sydney",
     address: "Sydney Opera House, Lower Concourse",
     description: "Harbour-side drinks under the Opera House sails. Golden hour fills the terrace.",
@@ -342,6 +342,7 @@ export async function ensureSeeded() {
   await seeding;
   await ensureTierExamples();
   await ensureReviewExamples();
+  await ensureVenueCatalog();
   await refreshSeedExpiry();
 }
 
@@ -640,8 +641,309 @@ async function ensureReviewExamples() {
   );
 }
 
+const VENUE_BUSINESSES = [
+  {
+    id: "biz_miznon",
+    name: "Miznon",
+    category: "Restaurants",
+    city: "Tel Aviv",
+    address: "Ibn Gabirol 23",
+    description: "Pita counter with a loud room and a fast lunch line just off Ibn Gabirol.",
+    lat: 32.0756,
+    lng: 34.7817,
+  },
+  {
+    id: "biz_port_said",
+    name: "Port Said",
+    category: "Nightlife",
+    city: "Tel Aviv",
+    address: "Har Sinai 5",
+    description: "Rothschild-area bar with a packed sidewalk, vinyl, and a late kitchen.",
+    lat: 32.0669,
+    lng: 34.7706,
+  },
+  {
+    id: "biz_kuli_alma",
+    name: "Kuli Alma",
+    category: "Nightlife",
+    city: "Tel Aviv",
+    address: "Mikveh Israel 10, Florentin",
+    description: "Florentin club and bar. Check the door line, music, and courtyard crowd.",
+    lat: 32.0578,
+    lng: 34.7694,
+  },
+  {
+    id: "biz_shalvata",
+    name: "Shalvata",
+    category: "Nightlife",
+    city: "Tel Aviv",
+    address: "Tel Aviv Port",
+    description: "Beach bar on the port promenade. Terrace fills up around sunset.",
+    lat: 32.0971,
+    lng: 34.7748,
+  },
+  {
+    id: "biz_claro",
+    name: "Claro",
+    category: "Restaurants",
+    city: "Tel Aviv",
+    address: "Sarona Market, Aluf Kalman Magen",
+    description: "Sarona dining room known for open-fire plates and a busy evening floor.",
+    lat: 32.0717,
+    lng: 34.7864,
+  },
+  {
+    id: "biz_machneyuda",
+    name: "Machneyuda",
+    category: "Restaurants",
+    city: "Jerusalem",
+    address: "Beit Yaakov 10, Mahane Yehuda",
+    description: "Loud market restaurant by Mahane Yehuda. Expect a wait and a full bar.",
+    lat: 31.7857,
+    lng: 35.2124,
+  },
+  {
+    id: "biz_douzan",
+    name: "Douzan",
+    category: "Restaurants",
+    city: "Haifa",
+    address: "HaNamal Street, downtown Haifa",
+    description: "Downtown Haifa restaurant with a terrace facing the port lights.",
+    lat: 32.8192,
+    lng: 34.9984,
+  },
+  {
+    id: "biz_pescado",
+    name: "Pescado",
+    category: "Restaurants",
+    city: "Eilat",
+    address: "North Beach promenade, Eilat",
+    description: "Seafood room on the Eilat promenade. Check the wait and terrace seats.",
+    lat: 29.5508,
+    lng: 34.9522,
+  },
+  {
+    id: "biz_peter_luger",
+    name: "Peter Luger",
+    category: "Restaurants",
+    city: "New York",
+    address: "178 Broadway, Brooklyn",
+    description: "Brooklyn steakhouse with a steady door line and a cash-only counter.",
+    lat: 40.7099,
+    lng: -73.9625,
+  },
+  {
+    id: "biz_le_bain",
+    name: "Le Bain",
+    category: "Nightlife",
+    city: "New York",
+    address: "444 W 13th St",
+    description: "Rooftop club above the Standard. Door line and terrace crowd change fast.",
+    lat: 40.7408,
+    lng: -74.008,
+  },
+  {
+    id: "biz_septime",
+    name: "Septime",
+    category: "Restaurants",
+    city: "Paris",
+    address: "80 Rue de Charonne",
+    description: "Small Charonne dining room. Reservations go quickly and the sidewalk stays busy.",
+    lat: 48.8532,
+    lng: 2.3807,
+  },
+  {
+    id: "biz_dishoom",
+    name: "Dishoom Covent Garden",
+    category: "Restaurants",
+    city: "London",
+    address: "12 Upper St Martin's Lane",
+    description: "Bombay cafe with a famous breakfast queue by Covent Garden.",
+    lat: 51.5125,
+    lng: -0.1268,
+  },
+  {
+    id: "biz_high_five",
+    name: "Bar High Five",
+    category: "Nightlife",
+    city: "Tokyo",
+    address: "Efflore Ginza 5 B1, Ginza",
+    description: "Tiny Ginza cocktail bar. Seats turn over slowly and the door is easy to miss.",
+    lat: 35.6714,
+    lng: 139.7656,
+  },
+  {
+    id: "biz_disfrutar",
+    name: "Disfrutar",
+    category: "Restaurants",
+    city: "Barcelona",
+    address: "Carrer de Villarroel 163",
+    description: "Tasting-menu restaurant in Eixample. The entrance stays quiet until service starts.",
+    lat: 41.3884,
+    lng: 2.1531,
+  },
+  {
+    id: "biz_razzmatazz",
+    name: "Razzmatazz",
+    category: "Nightlife",
+    city: "Barcelona",
+    address: "Carrer dels Almogàvers 122",
+    description: "Poblenou club with several rooms. Check the door line and which floor is open.",
+    lat: 41.3977,
+    lng: 2.1912,
+  },
+  {
+    id: "biz_liv",
+    name: "LIV",
+    category: "Nightlife",
+    city: "Miami",
+    address: "4441 Collins Ave, Miami Beach",
+    description: "Fontainebleau nightclub. The rope line and lobby crowd peak after midnight.",
+    lat: 25.8172,
+    lng: -80.1225,
+  },
+];
+
+const VENUE_REVIEWS = [
+  { id: "rev_miznon_1", businessId: "biz_miznon", userId: "usr_seed_omar", stars: 5, body: "Pita was hot and the line moved in about ten minutes." },
+  { id: "rev_miznon_2", businessId: "biz_miznon", userId: "usr_seed_lea", stars: 4, body: "Loud room, great lamb, worth the short wait." },
+  { id: "rev_port_said_1", businessId: "biz_port_said", userId: "usr_seed_mia", stars: 5, body: "Sidewalk was full by 10, music stayed good inside." },
+  { id: "rev_kuli_1", businessId: "biz_kuli_alma", userId: "usr_seed_jonas", stars: 4, body: "Courtyard was busy and the door line was about fifteen minutes." },
+  { id: "rev_shalvata_1", businessId: "biz_shalvata", userId: "usr_seed_omar", stars: 5, body: "Sunset terrace was packed and the sea breeze helped." },
+  { id: "rev_claro_1", businessId: "biz_claro", userId: "usr_seed_noah", stars: 5, body: "Open-fire plates were excellent and the room felt lively." },
+  { id: "rev_machneyuda_1", businessId: "biz_machneyuda", userId: "usr_seed_lea", stars: 5, body: "Market energy, loud tables, and the bar was three deep." },
+  { id: "rev_douzan_1", businessId: "biz_douzan", userId: "usr_seed_aiko", stars: 4, body: "Port view from the terrace, kitchen was steady." },
+  { id: "rev_pescado_1", businessId: "biz_pescado", userId: "usr_seed_mia", stars: 4, body: "Promenade seats opened after 8, fish was fresh." },
+  { id: "rev_luger_1", businessId: "biz_peter_luger", userId: "usr_seed_noah", stars: 5, body: "Door line was short before 6, steaks came fast." },
+  { id: "rev_lebain_1", businessId: "biz_le_bain", userId: "usr_seed_jonas", stars: 4, body: "Rooftop filled after 11, skyline view was clear." },
+  { id: "rev_septime_1", businessId: "biz_septime", userId: "usr_seed_lea", stars: 5, body: "Quiet room, precise cooking, sidewalk was calm." },
+  { id: "rev_dishoom_1", businessId: "biz_dishoom", userId: "usr_seed_aiko", stars: 5, body: "Breakfast queue wrapped the corner and still moved." },
+  { id: "rev_highfive_1", businessId: "biz_high_five", userId: "usr_seed_aiko", stars: 5, body: "Two seats opened after twenty minutes. Cocktails were precise." },
+  { id: "rev_disfrutar_1", businessId: "biz_disfrutar", userId: "usr_seed_mia", stars: 5, body: "Service started on time and the room stayed calm." },
+  { id: "rev_razzm_1", businessId: "biz_razzmatazz", userId: "usr_seed_jonas", stars: 4, body: "Main room opened late, door line was manageable." },
+  { id: "rev_liv_1", businessId: "biz_liv", userId: "usr_seed_noah", stars: 4, body: "Rope line was long after midnight, lobby stayed busy." },
+];
+
+const VENUE_REQUESTS: SeedRequest[] = [
+  {
+    id: "req_shalvata_terrace",
+    requesterId: "usr_seed_omar",
+    businessId: "biz_shalvata",
+    lat: 32.0971,
+    lng: 34.7748,
+    placeName: "Shalvata, Tel Aviv Port",
+    prompt: "What's the vibe on the terrace tonight?",
+    bounty: 500,
+    requestType: "special_request",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 8,
+  },
+  {
+    id: "req_port_said_bar",
+    requesterId: "usr_seed_mia",
+    businessId: "biz_port_said",
+    lat: 32.0669,
+    lng: 34.7706,
+    placeName: "Port Said, Tel Aviv",
+    prompt: "How long is the wait at the bar right now?",
+    bounty: 0,
+    requestType: "business_review",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 9,
+  },
+  {
+    id: "req_machneyuda_wait",
+    requesterId: "usr_seed_lea",
+    businessId: "biz_machneyuda",
+    lat: 31.7857,
+    lng: 35.2124,
+    placeName: "Machneyuda, Jerusalem",
+    prompt: "How long is the wait for a table right now?",
+    bounty: 300,
+    requestType: "special_request",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 7,
+  },
+  {
+    id: "req_dishoom_queue",
+    requesterId: "usr_seed_jonas",
+    businessId: "biz_dishoom",
+    lat: 51.5125,
+    lng: -0.1268,
+    placeName: "Dishoom Covent Garden, London",
+    prompt: "How long is the breakfast queue right now?",
+    bounty: 100,
+    requestType: "paid_photo_1",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 6,
+  },
+  {
+    id: "req_liv_review",
+    requesterId: "usr_seed_noah",
+    businessId: "biz_liv",
+    lat: 25.8172,
+    lng: -80.1225,
+    placeName: "LIV, Miami Beach",
+    prompt: "Live review of the door line, music, and how packed the room is.",
+    bounty: 500,
+    requestType: "business_review",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 5,
+  },
+];
+
+async function ensureVenueCatalog() {
+  await sql(
+    `update businesses set category = 'Nightlife' where id = 'biz_opera_bar' and category <> 'Nightlife'`,
+  );
+  for (const biz of VENUE_BUSINESSES) {
+    await sql(
+      `insert into businesses (id, name, category, city, address, description, lat, lng, created_by)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       on conflict (id) do nothing`,
+      [biz.id, biz.name, biz.category, biz.city, biz.address, biz.description, biz.lat, biz.lng, "usr_seed_lea"],
+    );
+  }
+  for (const review of VENUE_REVIEWS) {
+    await sql(
+      `insert into reviews (id, business_id, user_id, stars, body)
+       values ($1,$2,$3,$4,$5)
+       on conflict (business_id, user_id) do nothing`,
+      [review.id, review.businessId, review.userId, review.stars, review.body],
+    );
+  }
+  for (const req of VENUE_REQUESTS) {
+    await insertSeedRequest(req);
+    if (req.status !== "open") continue;
+    await sql(
+      `update requests
+       set lat = $2, lng = $3, place_name = $4, prompt = $5, bounty_cents = $6,
+           request_type = $7, media_kind = $8, business_id = $9,
+           created_at = now() - ($10 || ' minutes')::interval
+       where id = $1 and status = 'open' and photographer_id is null`,
+      [
+        req.id,
+        req.lat,
+        req.lng,
+        req.placeName,
+        req.prompt,
+        req.bounty,
+        req.requestType ?? "special_request",
+        req.mediaKind ?? "photo",
+        req.businessId,
+        String(req.ageMinutes ?? 8),
+      ],
+    );
+  }
+}
+
 async function refreshSeedExpiry() {
-  const ids = [...REQUESTS, ...TIER_REQUESTS, ...REVIEW_REQUESTS].map((req) => req.id);
+  const ids = [...REQUESTS, ...TIER_REQUESTS, ...REVIEW_REQUESTS, ...VENUE_REQUESTS].map((req) => req.id);
   const placeholders = ids.map((_, index) => `$${index + 1}`).join(", ");
   await sql(
     `update requests

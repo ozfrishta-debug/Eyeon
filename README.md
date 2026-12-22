@@ -23,4 +23,5 @@ The app uses PGlite locally and Postgres when `DATABASE_URL` is set.
 - Fulfill photo requests with the camera or an uploaded image, and video requests with a recorded or uploaded clip
 - Fulfill a Business Review with stars, a written live review, and an optional photo or video
 - Rate businesses and request live media or a live review at a specific place
+- Filter the map and places list by Restaurants, Nightlife & Entertainment, and the other categories
 - Use the app in Hebrew (default, RTL) or English with the עברית / EN switcher in the header

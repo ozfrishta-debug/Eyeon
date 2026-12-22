@@ -364,6 +364,7 @@ const categories: Record<Locale, Record<string, string>> = {
   en: {
     All: "All",
     Restaurants: "Restaurants",
+    Nightlife: "Nightlife & Entertainment",
     Cafes: "Cafes",
     Hotels: "Hotels",
     Attractions: "Attractions",
@@ -372,6 +373,7 @@ const categories: Record<Locale, Record<string, string>> = {
   he: {
     All: "הכל",
     Restaurants: "מסעדות",
+    Nightlife: "מקומות בילוי",
     Cafes: "בתי קפה",
     Hotels: "מלונות",
     Attractions: "אטרקציות",

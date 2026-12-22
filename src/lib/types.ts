@@ -76,7 +76,21 @@ export type LedgerEntry = {
   createdAt: string;
 };
 
-export const CATEGORIES = ["Restaurants", "Cafes", "Hotels", "Attractions", "Shops"] as const;
+export const CATEGORIES = ["Restaurants", "Nightlife", "Cafes", "Hotels", "Attractions", "Shops"] as const;
+
+export function categoryIcon(category: string) {
+  if (category === "Restaurants") return "🍽";
+  if (category === "Nightlife") return "🍸";
+  if (category === "Cafes") return "☕";
+  if (category === "Hotels") return "🏨";
+  if (category === "Attractions") return "🎡";
+  if (category === "Shops") return "🛍";
+  return "★";
+}
+
+export function categoryPinClass(category: string) {
+  return `biz-${category.toLowerCase()}`;
+}
 export const BOUNTY_PRESETS = [300, 500, 1000] as const;
 export const REQUEST_TYPES: Array<{
   id: RequestType;

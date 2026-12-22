@@ -154,6 +154,16 @@ export default function EyeOnApp() {
     });
   }, [businesses, bizQuery, bizCategory]);
 
+  const mapBusinesses = useMemo(
+    () => (bizCategory === "All" ? businesses : businesses.filter((item) => item.category === bizCategory)),
+    [businesses, bizCategory],
+  );
+
+  function chooseCategory(category: string) {
+    setBizCategory(category);
+    if (category !== "All") setFilter("businesses");
+  }
+
   async function searchPlaces(value: string) {
     setQuery(value);
     if (value.trim().length < 2) {
@@ -272,7 +282,7 @@ export default function EyeOnApp() {
     <div className="app-shell">
       <WorldMap
         requests={requests}
-        businesses={businesses}
+        businesses={mapBusinesses}
         filter={filter}
         selectedRequestId={selectedRequest?.id ?? null}
         selectedBusinessId={selectedBusiness?.id ?? null}
@@ -339,6 +349,14 @@ export default function EyeOnApp() {
         {(["all", "requests", "businesses"] as MapFilter[]).map((item) => (
           <button key={item} className={`chip ${filter === item ? "active" : ""}`} onClick={() => setFilter(item)}>
             {item === "all" ? t("all") : item === "requests" ? t("requests") : t("businesses")}
+          </button>
+        ))}
+      </div>
+
+      <div className="category-row">
+        {["All", ...CATEGORIES].map((item) => (
+          <button key={item} className={`chip ${bizCategory === item ? "active" : ""}`} onClick={() => chooseCategory(item)}>
+            {categoryLabel(locale, item)}
           </button>
         ))}
       </div>

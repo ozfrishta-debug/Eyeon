@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Business, PhotoRequest } from "@/lib/types";
+import { categoryIcon, categoryPinClass } from "@/lib/types";
 import { localizedBadge, t, type Locale } from "@/lib/i18n";
 
 type MapFilter = "all" | "requests" | "businesses";
@@ -122,9 +123,9 @@ export default function WorldMap({
         const rating = business.reviewCount ? business.avgRating.toFixed(1) : t(locale, "newBusiness");
         const icon = L.divIcon({
           className: "pin-wrap",
-          html: `<button class="biz-pin ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>★ ${rating}</span></button>`,
-          iconSize: [62, 26],
-          iconAnchor: [31, 40],
+          html: `<button class="biz-pin ${categoryPinClass(business.category)} ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>${categoryIcon(business.category)} ${rating}</span></button>`,
+          iconSize: [78, 28],
+          iconAnchor: [39, 42],
         });
         const marker = L.marker([business.lat, business.lng], { icon, zIndexOffset: selected ? 650 : 250 });
         marker.on("click", (event) => {

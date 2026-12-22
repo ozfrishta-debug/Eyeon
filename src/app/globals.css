@@ -153,14 +153,50 @@ html[lang="he"] .bounty-pin {
 }
 
 .biz-pin {
-  min-width: 62px;
-  height: 26px;
+  min-width: 78px;
+  height: 28px;
   border-radius: 999px;
   background: #243044;
   color: var(--gold);
   font-weight: 700;
   font-size: 12px;
   border: 1px solid rgba(245, 196, 81, 0.45);
+}
+
+.biz-restaurants {
+  background: #7a2e1d;
+  color: #ffd2c2;
+  border-color: rgba(255, 122, 69, 0.8);
+}
+
+.biz-nightlife {
+  background: #3b1d63;
+  color: #f0d7ff;
+  border-color: rgba(196, 132, 255, 0.85);
+}
+
+.biz-cafes {
+  background: #163f3c;
+  color: #b8fff4;
+  border-color: rgba(62, 207, 191, 0.75);
+}
+
+.biz-hotels {
+  background: #1c2d55;
+  color: #d5e0ff;
+  border-color: rgba(138, 164, 255, 0.8);
+}
+
+.biz-attractions {
+  background: #3d3416;
+  color: #ffe7a3;
+  border-color: rgba(245, 196, 81, 0.8);
+}
+
+.biz-shops {
+  background: #243044;
+  color: #f4efe6;
+  border-color: rgba(244, 239, 230, 0.45);
 }
 
 .photo-pin {
@@ -318,7 +354,7 @@ html[lang="he"] .demo-pill {
   border-bottom: 1px solid var(--line);
 }
 
-.filter-row, .mode-row {
+.filter-row, .category-row, .mode-row {
   position: absolute;
   z-index: 1000;
   left: 12px;
@@ -329,7 +365,8 @@ html[lang="he"] .demo-pill {
 }
 
 .filter-row { top: 118px; }
-.mode-row { top: 158px; }
+.category-row { top: 158px; }
+.mode-row { top: 198px; }
 
 .chip {
   border: 1px solid var(--line);
@@ -537,7 +574,7 @@ video.photo-hero {
     left: auto;
     right: auto;
   }
-  .topbar, .search-wrap, .filter-row, .mode-row {
+  .topbar, .search-wrap, .filter-row, .category-row, .mode-row {
     inset-inline-start: 432px;
     inset-inline-end: 12px;
     left: auto;
@@ -572,7 +609,7 @@ video.photo-hero {
   .brand { padding: 8px 10px; }
   .lang-switch { padding: 8px 8px; font-size: 13px; }
   .toast {
-    top: 168px;
+    top: 210px;
     bottom: auto;
   }
 }
