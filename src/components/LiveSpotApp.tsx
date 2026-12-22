@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Business, LedgerEntry, PhotoRequest, Review, UserPublic } from "@/lib/types";
-import { BOUNTY_PRESETS, CATEGORIES, EXPIRY_OPTIONS } from "@/lib/types";
+import type { Business, LedgerEntry, PhotoRequest, RequestType, Review, UserPublic } from "@/lib/types";
+import { BOUNTY_PRESETS, CATEGORIES, EXPIRY_OPTIONS, REQUEST_TYPES, requestBadge } from "@/lib/types";
 import { api, compressImage, formatStamp, money, timeAgo, timeLeft } from "@/lib/format";
 
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
@@ -65,14 +65,17 @@ export default function LiveSpotApp() {
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
   const [requestFilter, setRequestFilter] = useState<"open" | "fulfilled">("open");
   const [requestSort, setRequestSort] = useState<"newest" | "bounty">("newest");
+  const [typeFilter, setTypeFilter] = useState<"all" | RequestType>("all");
   const [bizQuery, setBizQuery] = useState("");
   const [bizCategory, setBizCategory] = useState("All");
   const [detail, setDetail] = useState<BusinessDetail | null>(null);
   const eventId = useRef(0);
+  const toastTimer = useRef(0);
 
   const showToast = (message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast(""), 2800);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 2800);
   };
 
   const applyBootstrap = useCallback((data: Bootstrap) => {
@@ -127,14 +130,14 @@ export default function LiveSpotApp() {
   }, [sheet, businesses]);
 
   const visibleRequests = useMemo(() => {
-    const list = requests.filter((item) => item.status === requestFilter);
+    const list = requests.filter((item) => item.status === requestFilter && (typeFilter === "all" || item.requestType === typeFilter));
     return list.sort((a, b) => {
       if (requestSort === "bounty") return b.bountyCents - a.bountyCents;
       const aTime = requestFilter === "fulfilled" ? a.fulfilledAt ?? a.createdAt : a.createdAt;
       const bTime = requestFilter === "fulfilled" ? b.fulfilledAt ?? b.createdAt : b.createdAt;
       return +new Date(bTime) - +new Date(aTime);
     });
-  }, [requests, requestFilter, requestSort]);
+  }, [requests, requestFilter, requestSort, typeFilter]);
 
   const visibleBusinesses = useMemo(() => {
     const q = bizQuery.trim().toLowerCase();
@@ -205,6 +208,7 @@ export default function LiveSpotApp() {
       detail={detail}
       requestFilter={requestFilter}
       requestSort={requestSort}
+      typeFilter={typeFilter}
       bizQuery={bizQuery}
       bizCategory={bizCategory}
       draftPin={draftPin}
@@ -219,6 +223,7 @@ export default function LiveSpotApp() {
       }}
       onRequestFilter={setRequestFilter}
       onRequestSort={setRequestSort}
+      onTypeFilter={setTypeFilter}
       onBizQuery={setBizQuery}
       onBizCategory={setBizCategory}
       onOpenRequest={openRequest}
@@ -299,7 +304,7 @@ export default function LiveSpotApp() {
       <div className="filter-row">
         {(["all", "requests", "businesses"] as MapFilter[]).map((item) => (
           <button key={item} className={`chip ${filter === item ? "active" : ""}`} onClick={() => setFilter(item)}>
-            {item === "all" ? "All" : item === "requests" ? "Photo Requests" : "Businesses"}
+            {item === "all" ? "All" : item === "requests" ? "Requests" : "Businesses"}
           </button>
         ))}
       </div>
@@ -322,7 +327,7 @@ export default function LiveSpotApp() {
           <div className="demo-pill">Demo wallet {me ? money(me.walletCents, true) : ""}</div>
         </div>
         <div className="desktop-actions">
-          <button className="primary" onClick={() => setPinMode("request")}>Request photo</button>
+          <button className="primary" onClick={() => setPinMode("request")}>Request media</button>
           <button className="ghost" onClick={() => { setPinMode("business"); setSheet({ kind: "list" }); setTab("businesses"); }}>
             Businesses
           </button>
@@ -402,6 +407,7 @@ function Panel(props: {
   detail: BusinessDetail | null;
   requestFilter: "open" | "fulfilled";
   requestSort: "newest" | "bounty";
+  typeFilter: "all" | RequestType;
   bizQuery: string;
   bizCategory: string;
   draftPin: { lat: number; lng: number } | null;
@@ -411,6 +417,7 @@ function Panel(props: {
   onTab: (tab: Tab) => void;
   onRequestFilter: (value: "open" | "fulfilled") => void;
   onRequestSort: (value: "newest" | "bounty") => void;
+  onTypeFilter: (value: "all" | RequestType) => void;
   onBizQuery: (value: string) => void;
   onBizCategory: (value: string) => void;
   onOpenRequest: (id: string) => void;
@@ -449,7 +456,7 @@ function RequestList(props: Parameters<typeof Panel>[0]) {
   return (
     <div className="stack">
       <div className="spread">
-        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Live photo requests</h2>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Live media requests</h2>
         <span className="muted">{props.requests.length}</span>
       </div>
       <div className="row">
@@ -458,15 +465,26 @@ function RequestList(props: Parameters<typeof Panel>[0]) {
         <button className={`chip ${props.requestSort === "newest" ? "active" : ""}`} onClick={() => props.onRequestSort("newest")}>Newest</button>
         <button className={`chip ${props.requestSort === "bounty" ? "active" : ""}`} onClick={() => props.onRequestSort("bounty")}>Highest bounty</button>
       </div>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <button className={`chip ${props.typeFilter === "all" ? "active" : ""}`} onClick={() => props.onTypeFilter("all")}>All types</button>
+        {REQUEST_TYPES.map((item) => (
+          <button key={item.id} className={`chip ${props.typeFilter === item.id ? "active" : ""}`} onClick={() => props.onTypeFilter(item.id)}>
+            {item.title}
+          </button>
+        ))}
+      </div>
       {props.requests.map((item) => (
-        <button key={item.id} className="card" style={{ width: "100%", textAlign: "left", color: "inherit" }} onClick={() => props.onOpenRequest(item.id)}>
-          <div className="spread">
-            <strong>{item.placeName}</strong>
-            <span style={{ color: "var(--accent)", fontWeight: 700 }}>{money(item.bountyCents)}</span>
-          </div>
-          <div>{item.prompt}</div>
-          <div className="muted">{item.status === "open" ? timeLeft(item.expiresAt) : timeAgo(item.fulfilledAt ?? item.createdAt)} · {item.requesterName}</div>
-        </button>
+        <div key={item.id} className="card">
+          <button style={{ width: "100%", textAlign: "left", color: "inherit", background: "none", border: 0, padding: 0 }} onClick={() => props.onOpenRequest(item.id)}>
+            <div className="spread">
+              <strong>{item.placeName}</strong>
+              <span className="type-badge">{requestBadge(item.requestType, item.bountyCents)}</span>
+            </div>
+            <div>{item.prompt}</div>
+            <div className="muted">{item.status === "open" ? timeLeft(item.expiresAt) : timeAgo(item.fulfilledAt ?? item.createdAt)} · {item.requesterName}</div>
+          </button>
+          {item.status === "fulfilled" && item.photoUrl && <MediaView request={item} compact />}
+        </div>
       ))}
     </div>
   );
@@ -497,16 +515,24 @@ function BusinessList(props: Parameters<typeof Panel>[0]) {
 
 function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
   const [prompt, setPrompt] = useState("");
+  const [requestType, setRequestType] = useState<RequestType>("special_request");
   const [bounty, setBounty] = useState(300);
   const [custom, setCustom] = useState("");
   const [expiryId, setExpiryId] = useState<(typeof EXPIRY_OPTIONS)[number]["id"]>("2h");
   const [busy, setBusy] = useState(false);
+  const customPrice = requestType === "special_request" || requestType === "paid_video";
+  const lockedPrice = requestType === "free_photo" || requestType === "free_video" ? 0 : requestType === "paid_photo_1" ? 100 : null;
 
   async function submit() {
     if (!props.draftPin) return;
     setBusy(true);
     try {
-      const bountyCents = custom ? Math.round(Number(custom) * 100) : bounty;
+      const bountyCents = lockedPrice ?? (custom ? Math.round(Number(custom) * 100) : bounty);
+      if (bountyCents == null || !Number.isInteger(bountyCents) || (customPrice && bountyCents <= 0)) {
+        props.onToast("Set a price above $0");
+        setBusy(false);
+        return;
+      }
       const data = await api<{ me: UserPublic }>("/api/requests", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -515,6 +541,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           lng: props.draftPin.lng,
           placeName: props.placeName,
           prompt,
+          requestType,
           bountyCents,
           expiryId,
           businessId: props.linkedBusinessId,
@@ -522,7 +549,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
       });
       props.onMe(data.me);
       await props.onRefresh();
-      props.onToast("Request posted. Demo bounty is on hold.");
+      props.onToast(bountyCents > 0 ? "Request posted. Demo bounty is on hold." : "Free request posted.");
       props.onClose();
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : "Could not create request");
@@ -534,28 +561,72 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
   return (
     <div className="stack">
       <div className="spread">
-        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Request a live photo</h2>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Request live media</h2>
         <button className="tiny" onClick={props.onClose}>Close</button>
       </div>
-      <p className="muted">The bounty is held from your Demo Wallet until someone nearby fulfills it.</p>
-      <input className="field" value={props.placeName} onChange={(e) => props.onPlaceName(e.target.value)} placeholder="Place name" />
-      <textarea className="area" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={props.linkedBusinessId ? "Is there a line right now? How full is the patio?" : "What do you want to see right now? Weather, crowd, sunset, street view…"} />
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        {BOUNTY_PRESETS.map((item) => (
-          <button key={item} className={`chip ${!custom && bounty === item ? "active" : ""}`} onClick={() => { setBounty(item); setCustom(""); }}>
-            {money(item)}
+      <div className="type-grid">
+        {REQUEST_TYPES.map((item) => (
+          <button
+            key={item.id}
+            className={`type-card ${requestType === item.id ? "active" : ""}`}
+            onClick={() => setRequestType(item.id)}
+          >
+            <span className="type-icon">{item.icon}</span>
+            <strong>{item.title}</strong>
+            <span>{item.priceLabel}</span>
           </button>
         ))}
       </div>
-      <input className="field" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Custom bounty in dollars" inputMode="decimal" />
+      <input className="field" value={props.placeName} onChange={(e) => props.onPlaceName(e.target.value)} placeholder="Place name" />
+      <textarea className="area" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={props.linkedBusinessId ? "Is there a line right now? How full is the patio?" : "What do you want to see right now? Weather, crowd, sunset, street view…"} />
+      {customPrice ? (
+        <>
+          <div className="row" style={{ flexWrap: "wrap" }}>
+            {BOUNTY_PRESETS.map((item) => (
+              <button key={item} className={`chip ${!custom && bounty === item ? "active" : ""}`} onClick={() => { setBounty(item); setCustom(""); }}>
+                {money(item)}
+              </button>
+            ))}
+          </div>
+          <input className="field" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Custom price in dollars" inputMode="decimal" />
+        </>
+      ) : (
+        <input className="field" value={lockedPrice === 0 ? "$0.00" : "$1.00"} readOnly aria-label="Locked price" />
+      )}
       <div className="row">
         {EXPIRY_OPTIONS.map((item) => (
           <button key={item.id} className={`chip ${expiryId === item.id ? "active" : ""}`} onClick={() => setExpiryId(item.id)}>{item.label}</button>
         ))}
       </div>
-      <button className="primary" disabled={busy} onClick={submit}>{busy ? "Posting…" : "Hold bounty and post"}</button>
+      <button className="primary" disabled={busy} onClick={submit}>{busy ? "Posting…" : lockedPrice === 0 ? "Post free request" : "Post request"}</button>
     </div>
   );
+}
+
+function mediaFilename(blob: Blob, isVideo: boolean) {
+  if (!isVideo) return "livespot.jpg";
+  if (blob instanceof File && blob.name) return blob.name;
+  if (blob.type.includes("mp4")) return "livespot.mp4";
+  if (blob.type.includes("quicktime")) return "livespot.mov";
+  return "livespot.webm";
+}
+
+function MediaView({ request, compact = false }: { request: PhotoRequest; compact?: boolean }) {
+  if (!request.photoUrl) return null;
+  if (request.mediaKind === "video") {
+    return (
+      <video
+        className={compact ? "media-compact" : "photo-hero"}
+        src={request.photoUrl}
+        poster={request.posterUrl ?? undefined}
+        controls
+        playsInline
+        preload="metadata"
+        onClick={(event) => event.stopPropagation()}
+      />
+    );
+  }
+  return <img className={compact ? "media-compact" : "photo-hero"} src={request.photoUrl} alt={`Live photo from ${request.placeName}`} />;
 }
 
 function CreateBusinessForm(props: Parameters<typeof Panel>[0]) {
@@ -626,7 +697,7 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
         <button className="tiny" onClick={props.onClose}>Close</button>
       </div>
       <div className="spread">
-        <span style={{ color: "var(--accent)", fontWeight: 700 }}>{money(request.bountyCents)} demo bounty</span>
+        <span className="type-badge">{requestBadge(request.requestType, request.bountyCents)}</span>
         <span className="muted">{request.status === "open" ? timeLeft(request.expiresAt) : request.status}</span>
       </div>
       <p>{request.prompt}</p>
@@ -636,7 +707,7 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
       )}
       {request.status === "fulfilled" && request.photoUrl && (
         <>
-          <img className="photo-hero" src={request.photoUrl} alt={`Live photo from ${request.placeName}`} />
+          <MediaView request={request} />
           <div className="muted">
             {request.locationMode === "gps" ? "GPS Verified" : "Demo Location"} · {request.photographerName}
           </div>
@@ -646,7 +717,7 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
         </>
       )}
       {request.status === "open" && !mine && <FulfillForm request={request} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
-      {request.status === "open" && mine && <p className="muted">Waiting for someone at this location to send a live photo.</p>}
+      {request.status === "open" && mine && <p className="muted">Waiting for someone at this location to send live {request.mediaKind === "video" ? "video" : "photo"}.</p>}
     </div>
   );
 }
@@ -663,17 +734,24 @@ function FulfillForm({
   onMe: (user: UserPublic) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
+  const isVideo = request.mediaKind === "video";
 
   useEffect(() => () => streamRef.current?.getTracks().forEach((track) => track.stop()), []);
 
   async function startCamera() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: isVideo,
+      });
       streamRef.current = stream;
       setCameraOn(true);
       if (videoRef.current) {
@@ -683,6 +761,32 @@ function FulfillForm({
     } catch {
       onToast("Camera unavailable. Use capture or upload instead.");
     }
+  }
+
+  function startRecording() {
+    const stream = streamRef.current;
+    if (!stream || typeof MediaRecorder === "undefined") {
+      onToast("Recording is unavailable. Upload a video instead.");
+      return;
+    }
+    chunksRef.current = [];
+    const recorder = new MediaRecorder(stream);
+    recorderRef.current = recorder;
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunksRef.current.push(event.data);
+    };
+    recorder.onstop = () => {
+      const next = new Blob(chunksRef.current, { type: recorder.mimeType || "video/webm" });
+      setBlob(next);
+      setPreview(URL.createObjectURL(next));
+      setRecording(false);
+    };
+    recorder.start();
+    setRecording(true);
+  }
+
+  function stopRecording() {
+    recorderRef.current?.stop();
   }
 
   async function snap() {
@@ -700,6 +804,15 @@ function FulfillForm({
 
   async function onFile(file: File | undefined) {
     if (!file) return;
+    if (isVideo) {
+      if (file.size > 12_000_000) {
+        onToast("Video must be under 12 MB");
+        return;
+      }
+      setBlob(file);
+      setPreview(URL.createObjectURL(file));
+      return;
+    }
     const compressed = await compressImage(file);
     setBlob(compressed);
     setPreview(URL.createObjectURL(compressed));
@@ -707,7 +820,7 @@ function FulfillForm({
 
   async function submit(mode: "gps" | "demo") {
     if (!blob) {
-      onToast("Take or upload a photo first");
+      onToast(isVideo ? "Record or upload a video first" : "Take or upload a photo first");
       return;
     }
     setBusy(true);
@@ -728,7 +841,7 @@ function FulfillForm({
         }
       }
       const form = new FormData();
-      form.set("photo", blob, "livespot.jpg");
+      form.set("media", blob, mediaFilename(blob, isVideo));
       form.set("lat", String(lat));
       form.set("lng", String(lng));
       form.set("locationMode", locationMode);
@@ -736,7 +849,11 @@ function FulfillForm({
       const data = await api<{ me: UserPublic }>(`/api/requests/${request.id}/fulfill`, { method: "POST", body: form });
       onMe(data.me);
       await onDone();
-      onToast(`Photo submitted. ${money(request.bountyCents)} added to your Demo Wallet.`);
+      onToast(
+        request.bountyCents > 0
+          ? `${isVideo ? "Video" : "Photo"} submitted. ${money(request.bountyCents)} added to your Demo Wallet.`
+          : `${isVideo ? "Video" : "Photo"} submitted.`,
+      );
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Could not submit photo");
     } finally {
@@ -746,19 +863,28 @@ function FulfillForm({
 
   return (
     <div className="stack">
-      <h3 style={{ margin: 0 }}>Take the live photo</h3>
+      <h3 style={{ margin: 0 }}>{isVideo ? "Record the live video" : "Take the live photo"}</h3>
       {cameraOn && <video ref={videoRef} className="camera-preview" playsInline muted />}
-      {preview && <img className="photo-hero" src={preview} alt="Selected live photo preview" />}
+      {preview && !isVideo && <img className="photo-hero" src={preview} alt="Selected live photo preview" />}
+      {preview && isVideo && <video className="photo-hero" src={preview} controls playsInline />}
       <div className="row" style={{ flexWrap: "wrap" }}>
         <button className="ghost" onClick={startCamera}>Open live camera</button>
-        {cameraOn && <button className="ghost" onClick={snap}>Capture frame</button>}
+        {cameraOn && !isVideo && <button className="ghost" onClick={snap}>Capture frame</button>}
+        {cameraOn && isVideo && !recording && <button className="ghost" onClick={startRecording}>Start recording</button>}
+        {recording && <button className="ghost" onClick={stopRecording}>Stop recording</button>}
         <label className="ghost" style={{ display: "inline-block" }}>
-          Camera capture
-          <input hidden type="file" accept="image/*" capture="environment" onChange={(e) => onFile(e.target.files?.[0])} />
+          {isVideo ? "Camera capture" : "Camera capture"}
+          <input
+            hidden
+            type="file"
+            accept={isVideo ? "video/*" : "image/*"}
+            capture="environment"
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
         </label>
         <label className="ghost" style={{ display: "inline-block" }}>
-          Upload photo
-          <input hidden type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0])} />
+          {isVideo ? "Upload video" : "Upload photo"}
+          <input hidden type="file" accept={isVideo ? "video/*" : "image/*"} onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
       </div>
       <button className="primary" disabled={busy} onClick={() => submit("gps")}>Submit with GPS if available</button>
@@ -838,25 +964,24 @@ function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
         {business.reviewCount ? `${business.avgRating.toFixed(1)} ★ · ${business.reviewCount} reviews` : "No ratings yet"}
       </div>
       <p>{business.description}</p>
-      <button className="primary" onClick={() => props.onStartRequestAtBusiness(business)}>Request a Live Photo Here</button>
+      <button className="primary" onClick={() => props.onStartRequestAtBusiness(business)}>Request Live Media Here</button>
       {(props.detail?.photos.length ?? 0) > 0 && (
         <div className="stack">
-          <strong>Recent live photos</strong>
-          <div className="thumb-row">
-            {props.detail!.photos.map((photo) => (
-              <button key={photo.id} className="photo-pin" onClick={() => props.onOpenRequest(photo.id)}>
-                <img src={photo.photoUrl!} alt={photo.prompt} />
-              </button>
-            ))}
-          </div>
+          <strong>Recent live media</strong>
+          {props.detail!.photos.map((photo) => (
+            <div key={photo.id} className="card">
+              <MediaView request={photo} />
+              <button className="tiny" onClick={() => props.onOpenRequest(photo.id)}>{requestBadge(photo.requestType, photo.bountyCents)}</button>
+            </div>
+          ))}
         </div>
       )}
       {(props.detail?.openRequests.length ?? 0) > 0 && (
         <div className="stack">
-          <strong>Open photo requests here</strong>
+          <strong>Open requests here</strong>
           {props.detail!.openRequests.map((item) => (
             <button key={item.id} className="card" style={{ width: "100%", textAlign: "left", color: "inherit" }} onClick={() => props.onOpenRequest(item.id)}>
-              {item.prompt} · {money(item.bountyCents)}
+              {item.prompt} · {requestBadge(item.requestType, item.bountyCents)}
             </button>
           ))}
         </div>

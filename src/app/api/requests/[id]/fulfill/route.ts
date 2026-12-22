@@ -3,12 +3,13 @@ import { resolveUser, withSessionCookie } from "@/lib/api-session";
 import { ready } from "@/lib/ready";
 import { sql, withTransaction } from "@/lib/db";
 import { getRequest } from "@/lib/queries";
-import { asNumber, detectImageMime, haversineKm, newId, validLatLng } from "@/lib/validate";
+import { asNumber, detectImageMime, detectVideoMime, haversineKm, newId, validLatLng } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
 
 export const dynamic = "force-dynamic";
 
-const MAX_BYTES = 3_000_000;
+const MAX_PHOTO_BYTES = 3_000_000;
+const MAX_VIDEO_BYTES = 12_000_000;
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const originError = assertMutationOrigin(request);
@@ -20,14 +21,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   if (!/^req_[a-zA-Z0-9_]+$/.test(id)) return error("Not found", 404);
 
+  const current = await getRequest(id);
+  if (!current) return error("Not found", 404);
+  if (current.status !== "open") return error("This request is no longer open");
+  if (current.requesterId === user.id) return error("You cannot fulfill your own request");
+
   const form = await request.formData().catch(() => null);
-  const file = form?.get("photo");
-  if (!(file instanceof File)) return error("Add a live photo to submit");
-  if (file.size <= 0 || file.size > MAX_BYTES) return error("Photo must be under 3 MB");
+  const file = form?.get("media") ?? form?.get("photo");
+  if (!(file instanceof File)) {
+    return error(current.mediaKind === "video" ? "Add a live video to submit" : "Add a live photo to submit");
+  }
+  const maxBytes = current.mediaKind === "video" ? MAX_VIDEO_BYTES : MAX_PHOTO_BYTES;
+  if (file.size <= 0 || file.size > maxBytes) {
+    return error(current.mediaKind === "video" ? "Video must be under 12 MB" : "Photo must be under 3 MB");
+  }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const mime = detectImageMime(bytes);
-  if (!mime) return error("Upload a JPEG, PNG, or WebP photo");
+  const mime = current.mediaKind === "video" ? detectVideoMime(bytes) : detectImageMime(bytes);
+  if (!mime) {
+    return error(current.mediaKind === "video" ? "Upload an MP4, WebM, or MOV video" : "Upload a JPEG, PNG, or WebP photo");
+  }
 
   const lat = asNumber(form?.get("lat"));
   const lng = asNumber(form?.get("lng"));
@@ -35,11 +48,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const capturedAtRaw = typeof form?.get("capturedAt") === "string" ? String(form.get("capturedAt")) : "";
   const capturedAt = capturedAtRaw ? new Date(capturedAtRaw) : new Date();
   if (Number.isNaN(capturedAt.getTime())) return error("Capture time is invalid");
-
-  const current = await getRequest(id);
-  if (!current) return error("Not found", 404);
-  if (current.status !== "open") return error("This request is no longer open");
-  if (current.requesterId === user.id) return error("You cannot fulfill your own request");
 
   let locationMode: "gps" | "demo" = "demo";
   let captureLat = current.lat;
@@ -77,14 +85,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         [id, user.id, photoId, `/api/photos/${photoId}`, captureLat, captureLng, locationMode, capturedAt.toISOString()],
       );
       if (!updated[0]) throw new Error("CLOSED");
-      await query(`update users set wallet_cents = wallet_cents + $1 where id = $2`, [
-        locked[0].bounty_cents,
-        user.id,
-      ]);
-      await query(
-        `insert into ledger (id, user_id, amount_cents, kind, request_id) values ($1,$2,$3,'earn',$4)`,
-        [newId("led"), user.id, locked[0].bounty_cents, id],
-      );
+      if (locked[0].bounty_cents > 0) {
+        await query(`update users set wallet_cents = wallet_cents + $1 where id = $2`, [
+          locked[0].bounty_cents,
+          user.id,
+        ]);
+        await query(
+          `insert into ledger (id, user_id, amount_cents, kind, request_id) values ($1,$2,$3,'earn',$4)`,
+          [newId("led"), user.id, locked[0].bounty_cents, id],
+        );
+      }
     });
   } catch (err) {
     if (err instanceof Error && err.message === "CLOSED") return error("This request is no longer open");

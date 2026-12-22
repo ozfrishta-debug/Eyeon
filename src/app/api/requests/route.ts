@@ -5,7 +5,7 @@ import { withTransaction } from "@/lib/db";
 import { getBusiness, getRequest, listRequests } from "@/lib/queries";
 import { asNumber, cleanText, newId, validLatLng } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
-import { EXPIRY_OPTIONS } from "@/lib/types";
+import { EXPIRY_OPTIONS, isRequestType, mediaKindFor, priceForType } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,9 @@ export async function POST(request: Request) {
   const placeName = cleanText(body?.placeName, 2, 80);
   const lat = asNumber(body?.lat);
   const lng = asNumber(body?.lng);
-  const bountyCents = asNumber(body?.bountyCents);
+  const requestType = isRequestType(body?.requestType) ? body.requestType : null;
+  const customCents = asNumber(body?.bountyCents);
+  const bountyCents = requestType ? priceForType(requestType, customCents) : null;
   const expiryId = typeof body?.expiryId === "string" ? body.expiryId : "";
   const expiry = EXPIRY_OPTIONS.find((item) => item.id === expiryId);
   const businessId = typeof body?.businessId === "string" && body.businessId ? body.businessId : null;
@@ -36,9 +38,10 @@ export async function POST(request: Request) {
   if (!prompt || !placeName || lat == null || lng == null || !validLatLng(lat, lng)) {
     return error("Add a place and a short description of what you want to see");
   }
-  if (bountyCents == null || bountyCents < 100 || bountyCents > 2500 || bountyCents % 1 !== 0) {
-    return error("Choose a demo bounty between $1 and $25");
+  if (!requestType || bountyCents == null) {
+    return error("Choose a request type and a price above $0 when the type needs one");
   }
+  const mediaKind = mediaKindFor(requestType);
   if (!expiry) return error("Pick an expiration window");
   if (businessId) {
     const business = await getBusiness(businessId);
@@ -48,23 +51,27 @@ export async function POST(request: Request) {
   const id = newId("req");
   try {
     await withTransaction(async (query) => {
-      const wallet = await query<{ wallet_cents: number }>(
-        `update users set wallet_cents = wallet_cents - $1
-         where id = $2 and wallet_cents >= $1
-         returning wallet_cents`,
-        [bountyCents, user.id],
-      );
-      if (!wallet[0]) throw new Error("FUNDS");
+      if (bountyCents > 0) {
+        const wallet = await query<{ wallet_cents: number }>(
+          `update users set wallet_cents = wallet_cents - $1
+           where id = $2 and wallet_cents >= $1
+           returning wallet_cents`,
+          [bountyCents, user.id],
+        );
+        if (!wallet[0]) throw new Error("FUNDS");
+      }
       await query(
         `insert into requests (
-           id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, status, expires_at
-         ) values ($1,$2,$3,$4,$5,$6,$7,$8,'open', now() + ($9 || ' milliseconds')::interval)`,
-        [id, user.id, businessId, lat, lng, placeName, prompt, bountyCents, String(expiry.ms)],
+           id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, request_type, media_kind, status, expires_at
+         ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'open', now() + ($11 || ' milliseconds')::interval)`,
+        [id, user.id, businessId, lat, lng, placeName, prompt, bountyCents, requestType, mediaKind, String(expiry.ms)],
       );
-      await query(
-        `insert into ledger (id, user_id, amount_cents, kind, request_id) values ($1,$2,$3,'hold',$4)`,
-        [newId("led"), user.id, -bountyCents, id],
-      );
+      if (bountyCents > 0) {
+        await query(
+          `insert into ledger (id, user_id, amount_cents, kind, request_id) values ($1,$2,$3,'hold',$4)`,
+          [newId("led"), user.id, -bountyCents, id],
+        );
+      }
     });
   } catch (err) {
     if (err instanceof Error && err.message === "FUNDS") {

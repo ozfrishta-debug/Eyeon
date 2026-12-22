@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Business, PhotoRequest } from "@/lib/types";
-import { money } from "@/lib/format";
+import { requestBadge } from "@/lib/types";
 
 type MapFilter = "all" | "requests" | "businesses";
 
@@ -79,9 +79,12 @@ export default function WorldMap({
         if (request.status === "expired") continue;
         const selected = request.id === selectedRequestId;
         if (request.status === "fulfilled" && request.photoUrl) {
+          const poster = request.mediaKind === "video" ? request.posterUrl ?? "" : request.photoUrl;
           const icon = L.divIcon({
             className: "pin-wrap",
-            html: `<button class="photo-pin ${selected ? "is-selected" : ""}" type="button"><img src="${request.photoUrl}" alt="" /></button>`,
+            html: `<button class="photo-pin ${selected ? "is-selected" : ""}" type="button">${
+              poster ? `<img src="${poster}" alt="" />` : `<span class="video-pin-label">VIDEO</span>`
+            }</button>`,
             iconSize: [46, 46],
             iconAnchor: [23, 23],
           });
@@ -94,9 +97,9 @@ export default function WorldMap({
         } else if (request.status === "open") {
           const icon = L.divIcon({
             className: "pin-wrap",
-            html: `<button class="bounty-pin ${selected ? "is-selected" : ""}" type="button"><span>${money(request.bountyCents)}</span></button>`,
-            iconSize: [54, 28],
-            iconAnchor: [27, 28],
+            html: `<button class="bounty-pin ${selected ? "is-selected" : ""}" type="button"><span>${requestBadge(request.requestType, request.bountyCents)}</span></button>`,
+            iconSize: [108, 28],
+            iconAnchor: [54, 28],
           });
           const marker = L.marker([request.lat, request.lng], { icon, zIndexOffset: selected ? 700 : 300 });
           marker.on("click", (event) => {

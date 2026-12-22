@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import type { MediaKind, RequestType } from "./types";
 
 const SEED_USERS = [
   { id: "usr_seed_aiko", name: "Aiko M." },
@@ -136,10 +137,14 @@ type SeedRequest = {
   placeName: string;
   prompt: string;
   bounty: number;
+  requestType?: RequestType;
+  mediaKind?: MediaKind;
   status: "open" | "fulfilled";
   photographerId?: string;
   photoUrl?: string;
+  posterUrl?: string;
   locationMode?: "gps" | "demo";
+  ageMinutes?: number;
 };
 
 const REQUESTS: SeedRequest[] = [
@@ -152,6 +157,8 @@ const REQUESTS: SeedRequest[] = [
     placeName: "Shibuya Crossing, Tokyo",
     prompt: "How packed is the scramble right now?",
     bounty: 500,
+    requestType: "special_request",
+    mediaKind: "photo",
     status: "open",
   },
   {
@@ -185,6 +192,8 @@ const REQUESTS: SeedRequest[] = [
     placeName: "Café de Flore, Paris",
     prompt: "How full is the patio?",
     bounty: 500,
+    requestType: "special_request",
+    mediaKind: "photo",
     status: "open",
   },
   {
@@ -207,6 +216,8 @@ const REQUESTS: SeedRequest[] = [
     placeName: "Gordon Beach, Tel Aviv",
     prompt: "Is the beach busy before sunset?",
     bounty: 500,
+    requestType: "special_request",
+    mediaKind: "photo",
     status: "open",
   },
   {
@@ -327,6 +338,7 @@ export async function ensureSeeded() {
     });
   }
   await seeding;
+  await ensureTierExamples();
   await refreshSeedExpiry();
 }
 
@@ -361,37 +373,7 @@ async function seed() {
   }
 
   for (const req of REQUESTS) {
-    const fulfilled = req.status === "fulfilled";
-    await sql(
-      `insert into requests (
-         id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, status,
-         expires_at, created_at, fulfilled_at, photographer_id, photo_url, capture_lat, capture_lng,
-         location_mode, captured_at
-       ) values (
-         $1,$2,$3,$4,$5,$6,$7,$8,$9,
-         now() + interval '7 days',
-         now() - interval '3 hours',
-         case when $10 then now() - interval '40 minutes' else null end,
-         $11,$12,$4,$5,$13,
-         case when $10 then now() - interval '40 minutes' else null end
-       )
-       on conflict (id) do nothing`,
-      [
-        req.id,
-        req.requesterId,
-        req.businessId,
-        req.lat,
-        req.lng,
-        req.placeName,
-        req.prompt,
-        req.bounty,
-        req.status,
-        fulfilled,
-        req.photographerId ?? null,
-        req.photoUrl ?? null,
-        req.locationMode ?? null,
-      ],
-    );
+    await insertSeedRequest(req);
   }
 
   await sql(
@@ -400,13 +382,186 @@ async function seed() {
   );
 }
 
+const TIER_REQUESTS: SeedRequest[] = [
+  {
+    id: "req_free_photo_london",
+    requesterId: "usr_seed_aiko",
+    businessId: null,
+    lat: 51.5007,
+    lng: -0.1246,
+    placeName: "Westminster, London",
+    prompt: "Is Big Ben visible through the clouds right now?",
+    bounty: 0,
+    requestType: "free_photo",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 12,
+  },
+  {
+    id: "req_paid1_times",
+    requesterId: "usr_seed_noah",
+    businessId: null,
+    lat: 40.7614,
+    lng: -73.9776,
+    placeName: "Rockefeller Center, New York",
+    prompt: "Show whether the plaza by the rink is crowded.",
+    bounty: 100,
+    requestType: "paid_photo_1",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 14,
+  },
+  {
+    id: "req_special_flore",
+    requesterId: "usr_seed_lea",
+    businessId: "biz_flore",
+    lat: 48.8534,
+    lng: 2.3348,
+    placeName: "Café de Flore, Paris",
+    prompt: "How full is the patio right now?",
+    bounty: 500,
+    requestType: "special_request",
+    mediaKind: "photo",
+    status: "open",
+    ageMinutes: 16,
+  },
+  {
+    id: "req_free_video_tlv",
+    requesterId: "usr_seed_omar",
+    businessId: null,
+    lat: 32.0853,
+    lng: 34.7818,
+    placeName: "Tel Aviv Port",
+    prompt: "Send a short live clip of the port promenade.",
+    bounty: 0,
+    requestType: "free_video",
+    mediaKind: "video",
+    status: "open",
+    ageMinutes: 18,
+  },
+  {
+    id: "req_paid_video_tokyo",
+    requesterId: "usr_seed_mia",
+    businessId: "biz_shibuya_sky",
+    lat: 35.6938,
+    lng: 139.7034,
+    placeName: "Shinjuku, Tokyo",
+    prompt: "Record a few seconds of the Shinjuku streets.",
+    bounty: 1500,
+    requestType: "paid_video",
+    mediaKind: "video",
+    status: "open",
+    ageMinutes: 20,
+  },
+  {
+    id: "req_fulfilled_free_video",
+    requesterId: "usr_seed_jonas",
+    businessId: "biz_flore",
+    lat: 48.8541,
+    lng: 2.3326,
+    placeName: "Café de Flore, Paris",
+    prompt: "Show the terrace in a short clip.",
+    bounty: 0,
+    requestType: "free_video",
+    mediaKind: "video",
+    status: "fulfilled",
+    photographerId: "usr_seed_lea",
+    photoUrl: "/seed/paris-terrace.mp4",
+    posterUrl: "/seed/paris-terrace.jpg",
+    locationMode: "gps",
+  },
+  {
+    id: "req_fulfilled_paid_video",
+    requesterId: "usr_seed_noah",
+    businessId: "biz_ichiran",
+    lat: 35.6595,
+    lng: 139.7005,
+    placeName: "Shibuya Crossing, Tokyo",
+    prompt: "Capture the rainy crossing on video.",
+    bounty: 800,
+    requestType: "paid_video",
+    mediaKind: "video",
+    status: "fulfilled",
+    photographerId: "usr_seed_aiko",
+    photoUrl: "/seed/tokyo-night.mp4",
+    posterUrl: "/seed/tokyo-night.jpg",
+    locationMode: "gps",
+  },
+];
+
+async function insertSeedRequest(req: SeedRequest) {
+  const fulfilled = req.status === "fulfilled";
+  await sql(
+    `insert into requests (
+       id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, request_type, media_kind, status,
+       expires_at, created_at, fulfilled_at, photographer_id, photo_url, poster_url, capture_lat, capture_lng,
+       location_mode, captured_at
+     ) values (
+       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+       now() + interval '7 days',
+       now() - ($17 || ' minutes')::interval,
+       case when $12 then now() - interval '40 minutes' else null end,
+       $13,$14,$15,$4,$5,$16,
+       case when $12 then now() - interval '40 minutes' else null end
+     )
+     on conflict (id) do nothing`,
+    [
+      req.id,
+      req.requesterId,
+      req.businessId,
+      req.lat,
+      req.lng,
+      req.placeName,
+      req.prompt,
+      req.bounty,
+      req.requestType ?? "special_request",
+      req.mediaKind ?? "photo",
+      req.status,
+      fulfilled,
+      req.photographerId ?? null,
+      req.photoUrl ?? null,
+      req.posterUrl ?? null,
+      req.locationMode ?? null,
+      String(req.ageMinutes ?? 180),
+    ],
+  );
+}
+
+async function ensureTierExamples() {
+  for (const req of TIER_REQUESTS) {
+    await insertSeedRequest(req);
+    if (req.status !== "open") continue;
+    await sql(
+      `update requests
+       set lat = $2, lng = $3, place_name = $4, prompt = $5, bounty_cents = $6,
+           request_type = $7, media_kind = $8,
+           created_at = now() - ($9 || ' minutes')::interval
+       where id = $1 and status = 'open' and photographer_id is null`,
+      [
+        req.id,
+        req.lat,
+        req.lng,
+        req.placeName,
+        req.prompt,
+        req.bounty,
+        req.requestType ?? "special_request",
+        req.mediaKind ?? "photo",
+        String(req.ageMinutes ?? 12),
+      ],
+    );
+  }
+}
+
 async function refreshSeedExpiry() {
+  const ids = [...REQUESTS, ...TIER_REQUESTS].map((req) => req.id);
+  const placeholders = ids.map((_, index) => `$${index + 1}`).join(", ");
   await sql(
     `update requests
      set expires_at = now() + interval '7 days', status = 'open'
-     where id like 'req_%'
+     where id in (${placeholders})
        and photographer_id is null
        and status in ('open', 'expired')
        and expires_at < now() + interval '12 hours'`,
+    ids,
   );
 }

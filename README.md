@@ -1,6 +1,6 @@
 # LiveSpot
 
-LiveSpot is a mobile-first demo app for requesting real-time photos from anywhere in the world, fulfilling nearby bounties, and rating local businesses.
+LiveSpot is a mobile-first demo app for requesting real-time photos and videos from anywhere in the world, fulfilling nearby requests, and rating local businesses.
 
 ## Demo Mode
 
@@ -17,8 +17,8 @@ The app uses PGlite locally and Postgres when `DATABASE_URL` is set.
 
 ## What you can do
 
-- Browse open photo requests and recent live photos on a world map
+- Browse open media requests and recent live photos and videos on a world map
 - Search for a place or tap the map to drop a pin
-- Request a live photo with a demo bounty and expiration window
-- Fulfill a request with the camera or an uploaded photo
-- Rate businesses and request a live photo at a specific place
+- Request a Free Photo, Paid Photo ($1), Special Request, Free Video, or Paid Video
+- Fulfill photo requests with the camera or an uploaded image, and video requests with a recorded or uploaded clip
+- Rate businesses and request live media at a specific place

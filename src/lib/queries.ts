@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import type { Business, LedgerEntry, PhotoRequest, Review } from "./types";
+import { isRequestType } from "./types";
 
 type RequestRow = {
   id: string;
@@ -12,6 +13,9 @@ type RequestRow = {
   place_name: string;
   prompt: string;
   bounty_cents: number;
+  request_type: string | null;
+  media_kind: string | null;
+  poster_url: string | null;
   status: PhotoRequest["status"];
   expires_at: string | Date;
   created_at: string | Date;
@@ -58,6 +62,9 @@ function mapRequest(row: RequestRow): PhotoRequest {
     placeName: row.place_name,
     prompt: row.prompt,
     bountyCents: Number(row.bounty_cents),
+    requestType: isRequestType(row.request_type) ? row.request_type : "special_request",
+    mediaKind: row.media_kind === "video" ? "video" : "photo",
+    posterUrl: row.poster_url,
     status: row.status,
     expiresAt: iso(row.expires_at)!,
     createdAt: iso(row.created_at)!,
@@ -109,6 +116,7 @@ export async function expireOpenRequests() {
      returning id, requester_id, bounty_cents`,
   );
   for (const row of expired) {
+    if (row.bounty_cents <= 0) continue;
     await sql(`update users set wallet_cents = wallet_cents + $1 where id = $2`, [
       row.bounty_cents,
       row.requester_id,

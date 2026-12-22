@@ -6,6 +6,47 @@ import { asNumber, validLatLng } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 
 const cache = new Map<string, { at: number; data: unknown }>();
+
+function latinOrEmpty(value: string) {
+  return /[^\u0000-\u024F]/.test(value) ? "" : value;
+}
+
+function englishSearchLabel(displayName: string) {
+  const parts = displayName
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part && latinOrEmpty(part));
+  return parts.length ? parts.join(", ") : displayName;
+}
+
+function englishPlaceLabel(
+  data: { display_name?: string; namedetails?: Record<string, string>; address?: Record<string, string> },
+  lat: number,
+  lng: number,
+) {
+  const address = data.address ?? {};
+  const englishName = data.namedetails?.["name:en"] || data.namedetails?.["name:en-US"] || "";
+  const parts = [
+    englishName,
+    address.city,
+    address.town,
+    address.village,
+    address.municipality,
+    address.county,
+    address.state,
+    address.country,
+  ]
+    .map((part) => (part ?? "").trim())
+    .filter((part) => part && latinOrEmpty(part));
+  const unique = [...new Set(parts)];
+  if (unique.length) return unique.slice(0, 3).join(", ");
+  const fallback = (data.display_name ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part && latinOrEmpty(part));
+  if (fallback.length) return fallback.slice(0, 3).join(", ");
+  return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+}
 const NOMINATIM = "https://nominatim.openstreetmap.org";
 
 async function nominatim(path: string) {
@@ -15,6 +56,7 @@ async function nominatim(path: string) {
     headers: {
       Accept: "application/json",
       "User-Agent": "LiveSpot/1.0 (demo photo-request app)",
+      "Accept-Language": "en",
     },
     cache: "no-store",
   });
@@ -38,7 +80,7 @@ export async function GET(request: Request) {
     if (q) {
       if (q.length < 2 || q.length > 80) return error("Search for a place name");
       const data = (await nominatim(
-        `/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`,
+        `/search?format=jsonv2&limit=5&accept-language=en&q=${encodeURIComponent(q)}`,
       )) as Array<{ display_name: string; lat: string; lon: string }>;
       const seen = new Set<string>();
       const results = [];
@@ -49,7 +91,7 @@ export async function GET(request: Request) {
         seen.add(key);
         seen.add(labelKey);
         results.push({
-          label: item.display_name,
+          label: englishSearchLabel(item.display_name),
           lat: Number(item.lat),
           lng: Number(item.lon),
         });
@@ -59,13 +101,18 @@ export async function GET(request: Request) {
     }
     if (lat != null && lng != null && validLatLng(lat, lng)) {
       const data = (await nominatim(
-        `/reverse?format=jsonv2&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}`,
-      )) as { display_name?: string; address?: { city?: string; town?: string; village?: string; country?: string } };
-      const city = data.address?.city || data.address?.town || data.address?.village || "";
+        `/reverse?format=jsonv2&accept-language=en&namedetails=1&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}`,
+      )) as {
+        display_name?: string;
+        name?: string;
+        namedetails?: Record<string, string>;
+        address?: Record<string, string>;
+      };
+      const city = data.address?.city || data.address?.town || data.address?.village || data.address?.municipality || "";
       return withSessionCookie(
         json({
-          label: data.display_name ?? `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-          city,
+          label: englishPlaceLabel(data, lat, lng),
+          city: latinOrEmpty(city),
         }),
         cookie,
       );
