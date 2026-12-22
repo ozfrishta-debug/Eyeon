@@ -568,18 +568,20 @@ video.photo-hero {
 }
 
 @media (min-width: 960px) {
-  .world-map {
-    inset-inline-start: 420px;
-    inset-inline-end: 0;
-    left: auto;
-    right: auto;
-  }
-  .topbar, .search-wrap, .filter-row, .category-row, .mode-row {
-    inset-inline-start: 432px;
-    inset-inline-end: 12px;
-    left: auto;
-    right: auto;
-  }
+  /* Physical offsets: the production CSS minify keeps `left/right: auto`, and those
+     reset logical insets, which collapsed the desktop map to 0 width. */
+  html[dir="rtl"] .world-map { right: 420px; left: 0; }
+  html[dir="ltr"] .world-map { left: 420px; right: 0; }
+  html[dir="rtl"] .topbar,
+  html[dir="rtl"] .search-wrap,
+  html[dir="rtl"] .filter-row,
+  html[dir="rtl"] .category-row,
+  html[dir="rtl"] .mode-row { right: 432px; left: 12px; }
+  html[dir="ltr"] .topbar,
+  html[dir="ltr"] .search-wrap,
+  html[dir="ltr"] .filter-row,
+  html[dir="ltr"] .category-row,
+  html[dir="ltr"] .mode-row { left: 432px; right: 12px; }
   .sidebar {
     display: flex;
     flex-direction: column;

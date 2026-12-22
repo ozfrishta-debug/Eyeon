@@ -57,15 +57,41 @@ export default function WorldMap({
         minZoom: 2,
       }).setView([22, 12], 2.4);
       zoomRef.current = L.control.zoom({ position: localeRef.current === "he" ? "bottomright" : "bottomleft" }).addTo(map);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
+      // The published host sends Referrer-Policy: no-referrer. OpenStreetMap
+      // rejects tile requests that omit Referer and returns an "Access blocked"
+      // image with HTTP 200, so the tile <img> must opt back into sending the origin.
+      const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
+        referrerPolicy: "strict-origin-when-cross-origin",
+        crossOrigin: true,
       }).addTo(map);
+      let fallbackOn = false;
+      const switchToFallback = () => {
+        if (cancelled || fallbackOn || mapRef.current !== map) return;
+        fallbackOn = true;
+        map.removeLayer(osm);
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+          attribution: "Tiles &copy; Esri",
+          maxZoom: 19,
+          referrerPolicy: "strict-origin-when-cross-origin",
+        }).addTo(map);
+      };
+      let tileErrors = 0;
+      osm.on("tileerror", () => {
+        tileErrors += 1;
+        if (tileErrors >= 2) switchToFallback();
+      });
+      osm.on("tileload", (event) => {
+        const tile = event.tile as HTMLImageElement;
+        if (tile.naturalWidth === 256 && tile.naturalHeight === 256 && tileLooksBlocked(tile)) switchToFallback();
+      });
       map.on("click", (event) => clickRef.current(event.latlng.lat, event.latlng.lng));
       layerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       setReady(true);
       setTimeout(() => map.invalidateSize(), 80);
+      requestAnimationFrame(() => map.invalidateSize());
     })();
     return () => {
       cancelled = true;
@@ -174,5 +200,35 @@ export default function WorldMap({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => mapRef.current?.invalidateSize());
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   return <div ref={rootRef} className="world-map" />;
+}
+
+function tileLooksBlocked(tile: HTMLImageElement) {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = tile.naturalWidth;
+    canvas.height = tile.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+    ctx.drawImage(tile, 0, 0);
+    // Blocked OSM tiles are a white card with yellow-and-black hazard stripes on both edges.
+    const sample = ctx.getImageData(0, 48, 10, 80).data;
+    let stripe = 0;
+    for (let i = 0; i < sample.length; i += 4) {
+      const yellow = sample[i] > 210 && sample[i + 1] > 180 && sample[i + 2] < 90;
+      const black = sample[i] < 45 && sample[i + 1] < 45 && sample[i + 2] < 45;
+      if (yellow || black) stripe += 1;
+    }
+    return stripe >= 80;
+  } catch {
+    return false;
+  }
 }
