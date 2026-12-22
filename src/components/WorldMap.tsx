@@ -6,6 +6,27 @@ import { categoryIcon, categoryPinClass } from "@/lib/types";
 import { localizedBadge, t, type Locale } from "@/lib/i18n";
 
 type MapFilter = "all" | "requests" | "businesses";
+type MapStyle = "map" | "satellite";
+
+const MAP_STYLE_KEY = "eyeon_map_style";
+const TILE_REFERRER_POLICY = "strict-origin-when-cross-origin" as const;
+
+function readMapStyle(): MapStyle {
+  if (typeof window === "undefined") return "map";
+  try {
+    return window.localStorage.getItem(MAP_STYLE_KEY) === "satellite" ? "satellite" : "map";
+  } catch {
+    return "map";
+  }
+}
+
+function storeMapStyle(style: MapStyle) {
+  try {
+    window.localStorage.setItem(MAP_STYLE_KEY, style);
+  } catch {
+    // Keep the in-memory choice when storage is unavailable.
+  }
+}
 
 type Props = {
   requests: PhotoRequest[];
@@ -38,12 +59,17 @@ export default function WorldMap({
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const zoomRef = useRef<import("leaflet").Control.Zoom | null>(null);
   const layerRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const streetRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const satelliteRef = useRef<import("leaflet").LayerGroup | null>(null);
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
   const clickRef = useRef(onMapClick);
   const localeRef = useRef(locale);
   const [ready, setReady] = useState(false);
+  const [mapStyle, setMapStyle] = useState<MapStyle>(readMapStyle);
+  const mapStyleRef = useRef(mapStyle);
   clickRef.current = onMapClick;
   localeRef.current = locale;
+  mapStyleRef.current = mapStyle;
 
   useEffect(() => {
     let cancelled = false;
@@ -59,23 +85,24 @@ export default function WorldMap({
       zoomRef.current = L.control.zoom({ position: localeRef.current === "he" ? "bottomright" : "bottomleft" }).addTo(map);
       // The published host sends Referrer-Policy: no-referrer. OpenStreetMap
       // rejects tile requests that omit Referer and returns an "Access blocked"
-      // image with HTTP 200, so the tile <img> must opt back into sending the origin.
+      // image with HTTP 200, so every tile layer opts back into sending the origin.
+      const street = L.layerGroup();
       const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
-        referrerPolicy: "strict-origin-when-cross-origin",
+        referrerPolicy: TILE_REFERRER_POLICY,
         crossOrigin: true,
-      }).addTo(map);
+      }).addTo(street);
       let fallbackOn = false;
       const switchToFallback = () => {
         if (cancelled || fallbackOn || mapRef.current !== map) return;
         fallbackOn = true;
-        map.removeLayer(osm);
+        street.removeLayer(osm);
         L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
           attribution: "Tiles &copy; Esri",
           maxZoom: 19,
-          referrerPolicy: "strict-origin-when-cross-origin",
-        }).addTo(map);
+          referrerPolicy: TILE_REFERRER_POLICY,
+        }).addTo(street);
       };
       let tileErrors = 0;
       osm.on("tileerror", () => {
@@ -86,6 +113,27 @@ export default function WorldMap({
         const tile = event.tile as HTMLImageElement;
         if (tile.naturalWidth === 256 && tile.naturalHeight === 256 && tileLooksBlocked(tile)) switchToFallback();
       });
+      const satellite = L.layerGroup([
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+          attribution: "Tiles &copy; Esri",
+          maxZoom: 19,
+          referrerPolicy: TILE_REFERRER_POLICY,
+        }),
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {
+          attribution: "",
+          maxZoom: 19,
+          opacity: 0.92,
+          referrerPolicy: TILE_REFERRER_POLICY,
+        }),
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
+          attribution: "",
+          maxZoom: 19,
+          referrerPolicy: TILE_REFERRER_POLICY,
+        }),
+      ]);
+      streetRef.current = street;
+      satelliteRef.current = satellite;
+      (mapStyleRef.current === "satellite" ? satellite : street).addTo(map);
       map.on("click", (event) => clickRef.current(event.latlng.lat, event.latlng.lng));
       layerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
@@ -190,6 +238,25 @@ export default function WorldMap({
   }, [locale]);
 
   useEffect(() => {
+    // Leaflet adds its own classes to this node. Toggle ours in the DOM so React
+    // does not replace the class list and drop `leaflet-container`.
+    rootRef.current?.classList.toggle("is-satellite", mapStyle === "satellite");
+    const map = mapRef.current;
+    const street = streetRef.current;
+    const satellite = satelliteRef.current;
+    if (!map || !street || !satellite) return;
+    if (mapStyle === "satellite") {
+      if (map.hasLayer(street)) map.removeLayer(street);
+      if (!map.hasLayer(satellite)) satellite.addTo(map);
+    } else {
+      if (map.hasLayer(satellite)) map.removeLayer(satellite);
+      if (!map.hasLayer(street)) street.addTo(map);
+    }
+    storeMapStyle(mapStyle);
+    map.invalidateSize();
+  }, [mapStyle, ready]);
+
+  useEffect(() => {
     if (!flyTo || !mapRef.current) return;
     mapRef.current.flyTo([flyTo.lat, flyTo.lng], flyTo.zoom ?? 13, { duration: 0.8 });
   }, [flyTo]);
@@ -208,7 +275,29 @@ export default function WorldMap({
     return () => observer.disconnect();
   }, []);
 
-  return <div ref={rootRef} className="world-map" />;
+  return (
+    <>
+      <div ref={rootRef} className="world-map" />
+      <div className="map-style-switch" role="group" aria-label={t(locale, "mapStyle")}>
+        <button
+          type="button"
+          className={mapStyle === "map" ? "active" : ""}
+          aria-pressed={mapStyle === "map"}
+          onClick={() => setMapStyle("map")}
+        >
+          {t(locale, "map")}
+        </button>
+        <button
+          type="button"
+          className={mapStyle === "satellite" ? "active" : ""}
+          aria-pressed={mapStyle === "satellite"}
+          onClick={() => setMapStyle("satellite")}
+        >
+          {t(locale, "satellite")}
+        </button>
+      </div>
+    </>
+  );
 }
 
 function tileLooksBlocked(tile: HTMLImageElement) {

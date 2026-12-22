@@ -75,6 +75,38 @@ button, input, textarea, select {
   bottom: 148px;
 }
 
+.world-map.is-satellite,
+.world-map.is-satellite .leaflet-container {
+  background: #1b2830;
+}
+
+.map-style-switch {
+  position: absolute;
+  z-index: 1080;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.92);
+  backdrop-filter: blur(16px);
+}
+
+.map-style-switch button {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cream);
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.map-style-switch button.active {
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .pin-wrap { background: none; border: 0; }
 
 .bounty-pin, .biz-pin, .photo-pin {
@@ -602,6 +634,10 @@ video.photo-hero {
   .toast { bottom: 24px; }
   html[dir="ltr"] .toast { left: calc(50% + 210px); }
   html[dir="rtl"] .toast { left: calc(50% - 210px); }
+  .map-style-switch {
+    top: 246px;
+    inset-inline-end: 16px;
+  }
 }
 
 @media (max-width: 959px) {
@@ -613,5 +649,15 @@ video.photo-hero {
   .toast {
     top: 210px;
     bottom: auto;
+  }
+  .map-style-switch {
+    top: 239px;
+    inset-inline-end: 12px;
+    padding: 2px;
+  }
+  .map-style-switch button {
+    padding: 3px 9px;
+    font-size: 12px;
+    line-height: 1.2;
   }
 }
