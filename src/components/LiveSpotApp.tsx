@@ -1,0 +1,946 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Business, LedgerEntry, PhotoRequest, Review, UserPublic } from "@/lib/types";
+import { BOUNTY_PRESETS, CATEGORIES, EXPIRY_OPTIONS } from "@/lib/types";
+import { api, compressImage, formatStamp, money, timeAgo, timeLeft } from "@/lib/format";
+
+const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
+
+type Tab = "map" | "requests" | "businesses" | "wallet";
+type MapFilter = "all" | "requests" | "businesses";
+type Sheet =
+  | { kind: "none" }
+  | { kind: "list" }
+  | { kind: "request"; id: string }
+  | { kind: "business"; id: string }
+  | { kind: "create-request" }
+  | { kind: "create-business" }
+  | { kind: "wallet" };
+
+type Bootstrap = {
+  me: UserPublic;
+  requests: PhotoRequest[];
+  businesses: Business[];
+  ledger: LedgerEntry[];
+  eventId: number;
+};
+
+let firstBootstrap: Promise<Bootstrap> | null = null;
+
+function loadBootstrap() {
+  if (!firstBootstrap) {
+    firstBootstrap = api<Bootstrap>("/api/bootstrap").catch((error) => {
+      firstBootstrap = null;
+      throw error;
+    });
+  }
+  return firstBootstrap;
+}
+
+type BusinessDetail = {
+  business: Business;
+  reviews: Review[];
+  photos: PhotoRequest[];
+  openRequests: PhotoRequest[];
+};
+
+export default function LiveSpotApp() {
+  const [me, setMe] = useState<UserPublic | null>(null);
+  const [requests, setRequests] = useState<PhotoRequest[]>([]);
+  const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [tab, setTab] = useState<Tab>("map");
+  const [filter, setFilter] = useState<MapFilter>("all");
+  const [sheet, setSheet] = useState<Sheet>({ kind: "list" });
+  const [toast, setToast] = useState("");
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Array<{ label: string; lat: number; lng: number }>>([]);
+  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
+  const [draftPin, setDraftPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [placeName, setPlaceName] = useState("");
+  const [cityGuess, setCityGuess] = useState("");
+  const [pinMode, setPinMode] = useState<"request" | "business">("request");
+  const [sheetCollapsed, setSheetCollapsed] = useState(false);
+  const [requestFilter, setRequestFilter] = useState<"open" | "fulfilled">("open");
+  const [requestSort, setRequestSort] = useState<"newest" | "bounty">("newest");
+  const [bizQuery, setBizQuery] = useState("");
+  const [bizCategory, setBizCategory] = useState("All");
+  const [detail, setDetail] = useState<BusinessDetail | null>(null);
+  const eventId = useRef(0);
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 2800);
+  };
+
+  const applyBootstrap = useCallback((data: Bootstrap) => {
+    setMe(data.me);
+    setRequests(data.requests);
+    setBusinesses(data.businesses);
+    setLedger(data.ledger);
+    eventId.current = data.eventId;
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const data = await api<Bootstrap>("/api/bootstrap");
+    applyBootstrap(data);
+  }, [applyBootstrap]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let poll = 0;
+    let source: EventSource | null = null;
+    loadBootstrap()
+      .then((data) => {
+        if (cancelled) return;
+        applyBootstrap(data);
+        poll = window.setInterval(() => {
+          refresh().catch(() => undefined);
+        }, 3500);
+        source = new EventSource(`/api/events?after=${eventId.current}`);
+        source.onmessage = () => {
+          refresh().catch(() => undefined);
+        };
+        source.onerror = () => source?.close();
+      })
+      .catch((err: Error) => showToast(err.message));
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+      source?.close();
+    };
+  }, [applyBootstrap, refresh]);
+
+  const selectedRequest = sheet.kind === "request" ? requests.find((item) => item.id === sheet.id) ?? null : null;
+  const selectedBusiness = sheet.kind === "business" ? businesses.find((item) => item.id === sheet.id) ?? null : null;
+
+  useEffect(() => {
+    if (sheet.kind !== "business") {
+      setDetail(null);
+      return;
+    }
+    api<BusinessDetail>(`/api/businesses/${sheet.id}`)
+      .then(setDetail)
+      .catch((err: Error) => showToast(err.message));
+  }, [sheet, businesses]);
+
+  const visibleRequests = useMemo(() => {
+    const list = requests.filter((item) => item.status === requestFilter);
+    return list.sort((a, b) => {
+      if (requestSort === "bounty") return b.bountyCents - a.bountyCents;
+      const aTime = requestFilter === "fulfilled" ? a.fulfilledAt ?? a.createdAt : a.createdAt;
+      const bTime = requestFilter === "fulfilled" ? b.fulfilledAt ?? b.createdAt : b.createdAt;
+      return +new Date(bTime) - +new Date(aTime);
+    });
+  }, [requests, requestFilter, requestSort]);
+
+  const visibleBusinesses = useMemo(() => {
+    const q = bizQuery.trim().toLowerCase();
+    return businesses.filter((item) => {
+      const matchesCategory = bizCategory === "All" || item.category === bizCategory;
+      const hay = `${item.name} ${item.city} ${item.category} ${item.address}`.toLowerCase();
+      return matchesCategory && (!q || hay.includes(q));
+    });
+  }, [businesses, bizQuery, bizCategory]);
+
+  async function searchPlaces(value: string) {
+    setQuery(value);
+    if (value.trim().length < 2) {
+      setResults([]);
+      return;
+    }
+    try {
+      const data = await api<{ results: Array<{ label: string; lat: number; lng: number }> }>(
+        `/api/geocode?q=${encodeURIComponent(value.trim())}`,
+      );
+      setResults(data.results);
+    } catch {
+      setResults([]);
+    }
+  }
+
+  async function dropPin(lat: number, lng: number) {
+    setDraftPin({ lat, lng });
+    setFlyTo({ lat, lng, zoom: 14 });
+    setSheetCollapsed(false);
+    setSheet(pinMode === "business" ? { kind: "create-business" } : { kind: "create-request" });
+    try {
+      const data = await api<{ label: string; city: string }>(`/api/geocode?lat=${lat}&lng=${lng}`);
+      setPlaceName(data.label.split(",").slice(0, 3).join(","));
+      setCityGuess(data.city);
+    } catch {
+      setPlaceName(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+    }
+  }
+
+  function openRequest(id: string) {
+    const item = requests.find((entry) => entry.id === id);
+    setSheetCollapsed(false);
+    setSheet({ kind: "request", id });
+    setTab("map");
+    if (item) setFlyTo({ lat: item.lat, lng: item.lng, zoom: 13 });
+  }
+
+  function openBusiness(id: string) {
+    const item = businesses.find((entry) => entry.id === id);
+    setSheetCollapsed(false);
+    setSheet({ kind: "business", id });
+    setTab("map");
+    if (item) setFlyTo({ lat: item.lat, lng: item.lng, zoom: 14 });
+  }
+
+  const panel = (
+    <Panel
+      me={me}
+      tab={tab}
+      sheet={sheet}
+      requests={visibleRequests}
+      allRequests={requests}
+      businesses={visibleBusinesses}
+      ledger={ledger}
+      selectedRequest={selectedRequest}
+      selectedBusiness={selectedBusiness}
+      detail={detail}
+      requestFilter={requestFilter}
+      requestSort={requestSort}
+      bizQuery={bizQuery}
+      bizCategory={bizCategory}
+      draftPin={draftPin}
+      placeName={placeName}
+      cityGuess={cityGuess}
+      onTab={(next) => {
+        setTab(next);
+        setSheetCollapsed(false);
+        if (next === "requests" || next === "businesses") setSheet({ kind: "list" });
+        if (next === "wallet") setSheet({ kind: "wallet" });
+        if (next === "map") setSheet({ kind: "list" });
+      }}
+      onRequestFilter={setRequestFilter}
+      onRequestSort={setRequestSort}
+      onBizQuery={setBizQuery}
+      onBizCategory={setBizCategory}
+      onOpenRequest={openRequest}
+      onOpenBusiness={openBusiness}
+      onClose={() => setSheet({ kind: "list" })}
+      onPlaceName={setPlaceName}
+      onRefresh={refresh}
+      onToast={showToast}
+      onMe={setMe}
+      onStartRequestAtBusiness={(business) => {
+        setDraftPin({ lat: business.lat, lng: business.lng });
+        setPlaceName(`${business.name}, ${business.city}`);
+        setCityGuess(business.city);
+        setPinMode("request");
+        setSheet({ kind: "create-request" });
+        setFlyTo({ lat: business.lat, lng: business.lng, zoom: 15 });
+      }}
+      linkedBusinessId={
+        sheet.kind === "create-request" && draftPin
+          ? businesses.find(
+              (item) => Math.abs(item.lat - draftPin.lat) < 0.0003 && Math.abs(item.lng - draftPin.lng) < 0.0003,
+            )?.id ?? null
+          : null
+      }
+    />
+  );
+
+  return (
+    <div className="app-shell">
+      <WorldMap
+        requests={requests}
+        businesses={businesses}
+        filter={filter}
+        selectedRequestId={selectedRequest?.id ?? null}
+        selectedBusinessId={selectedBusiness?.id ?? null}
+        draftPin={draftPin}
+        flyTo={flyTo}
+        onMapClick={dropPin}
+        onSelectRequest={openRequest}
+        onSelectBusiness={openBusiness}
+      />
+
+      <header className="topbar">
+        <div className="brand">
+          <strong>LiveSpot</strong>
+          <span className="demo-pill">Demo Mode</span>
+        </div>
+        <button className="wallet-chip" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>
+          {me ? money(me.walletCents, true) : "…"}
+        </button>
+      </header>
+
+      <div className="search-wrap">
+        <input
+          className="search-box"
+          value={query}
+          placeholder="Search a city, street, or landmark"
+          onChange={(event) => searchPlaces(event.target.value)}
+        />
+        {results.length > 0 && (
+          <div className="search-results">
+            {results.map((item) => (
+              <button
+                key={`${item.lat}-${item.lng}-${item.label}`}
+                onClick={() => {
+                  setResults([]);
+                  setQuery(item.label.split(",")[0] ?? item.label);
+                  dropPin(item.lat, item.lng);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="filter-row">
+        {(["all", "requests", "businesses"] as MapFilter[]).map((item) => (
+          <button key={item} className={`chip ${filter === item ? "active" : ""}`} onClick={() => setFilter(item)}>
+            {item === "all" ? "All" : item === "requests" ? "Photo Requests" : "Businesses"}
+          </button>
+        ))}
+      </div>
+
+      <div className="mode-row">
+        <button className={`chip ${pinMode === "request" ? "active" : ""}`} onClick={() => setPinMode("request")}>
+          Tap map to request
+        </button>
+        <button className={`chip ${pinMode === "business" ? "active" : ""}`} onClick={() => setPinMode("business")}>
+          Tap map to add business
+        </button>
+      </div>
+
+      <aside className="sidebar">
+        <div className="spread">
+          <div>
+            <div className="muted">Signed in as</div>
+            <strong>{me?.displayName ?? "…"}</strong>
+          </div>
+          <div className="demo-pill">Demo wallet {me ? money(me.walletCents, true) : ""}</div>
+        </div>
+        <div className="desktop-actions">
+          <button className="primary" onClick={() => setPinMode("request")}>Request photo</button>
+          <button className="ghost" onClick={() => { setPinMode("business"); setSheet({ kind: "list" }); setTab("businesses"); }}>
+            Businesses
+          </button>
+          <button className="ghost" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>Wallet</button>
+        </div>
+        <div className="row" style={{ marginBottom: 10 }}>
+          {(["map", "requests", "businesses"] as Tab[]).map((item) => (
+            <button key={item} className={`chip ${tab === item ? "active" : ""}`} onClick={() => {
+              setTab(item);
+              setSheet(item === "wallet" ? { kind: "wallet" } : { kind: "list" });
+            }}>
+              {item === "map" ? "Live" : item === "requests" ? "Requests" : "Directory"}
+            </button>
+          ))}
+        </div>
+        {panel}
+      </aside>
+
+      {(tab !== "map" || sheet.kind !== "none") && !sheetCollapsed && (
+        <section className="sheet" key={`${tab}-${sheet.kind}-${"id" in sheet ? sheet.id : ""}`}>
+          <div className="sheet-toolbar">
+            <button className="sheet-handle" aria-label="Hide panel" onClick={() => setSheetCollapsed(true)} />
+            <button className="tiny" onClick={() => setSheetCollapsed(true)}>Hide</button>
+          </div>
+          {panel}
+        </section>
+      )}
+
+      {sheetCollapsed && (
+        <button className="sheet-peek" onClick={() => setSheetCollapsed(false)}>
+          Show {tab === "businesses" ? "places" : tab === "wallet" ? "wallet" : "requests"}
+        </button>
+      )}
+
+      {sheetCollapsed || sheet.kind === "none" ? (
+        <button className="fab" onClick={() => showToast("Tap anywhere on the map to drop a pin")}>
+          Drop a pin
+        </button>
+      ) : null}
+
+      <nav className="bottom-nav">
+        {([
+          ["map", "Map"],
+          ["requests", "Requests"],
+          ["businesses", "Places"],
+          ["wallet", "Wallet"],
+        ] as Array<[Tab, string]>).map(([id, label]) => (
+          <button
+            key={id}
+            className={tab === id ? "active" : ""}
+            onClick={() => {
+              setTab(id);
+              setSheetCollapsed(false);
+              setSheet(id === "wallet" ? { kind: "wallet" } : { kind: "list" });
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+
+function Panel(props: {
+  me: UserPublic | null;
+  tab: Tab;
+  sheet: Sheet;
+  requests: PhotoRequest[];
+  allRequests: PhotoRequest[];
+  businesses: Business[];
+  ledger: LedgerEntry[];
+  selectedRequest: PhotoRequest | null;
+  selectedBusiness: Business | null;
+  detail: BusinessDetail | null;
+  requestFilter: "open" | "fulfilled";
+  requestSort: "newest" | "bounty";
+  bizQuery: string;
+  bizCategory: string;
+  draftPin: { lat: number; lng: number } | null;
+  placeName: string;
+  cityGuess: string;
+  linkedBusinessId: string | null;
+  onTab: (tab: Tab) => void;
+  onRequestFilter: (value: "open" | "fulfilled") => void;
+  onRequestSort: (value: "newest" | "bounty") => void;
+  onBizQuery: (value: string) => void;
+  onBizCategory: (value: string) => void;
+  onOpenRequest: (id: string) => void;
+  onOpenBusiness: (id: string) => void;
+  onClose: () => void;
+  onPlaceName: (value: string) => void;
+  onRefresh: () => Promise<void>;
+  onToast: (message: string) => void;
+  onMe: (user: UserPublic) => void;
+  onStartRequestAtBusiness: (business: Business) => void;
+}) {
+  const { sheet, tab } = props;
+
+  if (sheet.kind === "create-request") {
+    return <CreateRequestForm {...props} />;
+  }
+  if (sheet.kind === "create-business") {
+    return <CreateBusinessForm {...props} />;
+  }
+  if (sheet.kind === "request" && props.selectedRequest) {
+    return <RequestDetail {...props} request={props.selectedRequest} />;
+  }
+  if (sheet.kind === "business" && (props.detail || props.selectedBusiness)) {
+    return <BusinessDetailView {...props} />;
+  }
+  if (sheet.kind === "wallet" || tab === "wallet") {
+    return <WalletView {...props} />;
+  }
+  if (tab === "businesses") {
+    return <BusinessList {...props} />;
+  }
+  return <RequestList {...props} />;
+}
+
+function RequestList(props: Parameters<typeof Panel>[0]) {
+  return (
+    <div className="stack">
+      <div className="spread">
+        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Live photo requests</h2>
+        <span className="muted">{props.requests.length}</span>
+      </div>
+      <div className="row">
+        <button className={`chip ${props.requestFilter === "open" ? "active" : ""}`} onClick={() => props.onRequestFilter("open")}>Open</button>
+        <button className={`chip ${props.requestFilter === "fulfilled" ? "active" : ""}`} onClick={() => props.onRequestFilter("fulfilled")}>Fulfilled</button>
+        <button className={`chip ${props.requestSort === "newest" ? "active" : ""}`} onClick={() => props.onRequestSort("newest")}>Newest</button>
+        <button className={`chip ${props.requestSort === "bounty" ? "active" : ""}`} onClick={() => props.onRequestSort("bounty")}>Highest bounty</button>
+      </div>
+      {props.requests.map((item) => (
+        <button key={item.id} className="card" style={{ width: "100%", textAlign: "left", color: "inherit" }} onClick={() => props.onOpenRequest(item.id)}>
+          <div className="spread">
+            <strong>{item.placeName}</strong>
+            <span style={{ color: "var(--accent)", fontWeight: 700 }}>{money(item.bountyCents)}</span>
+          </div>
+          <div>{item.prompt}</div>
+          <div className="muted">{item.status === "open" ? timeLeft(item.expiresAt) : timeAgo(item.fulfilledAt ?? item.createdAt)} · {item.requesterName}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function BusinessList(props: Parameters<typeof Panel>[0]) {
+  return (
+    <div className="stack">
+      <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Businesses</h2>
+      <input className="field" value={props.bizQuery} placeholder="Search name, city, or category" onChange={(e) => props.onBizQuery(e.target.value)} />
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        {["All", ...CATEGORIES].map((item) => (
+          <button key={item} className={`chip ${props.bizCategory === item ? "active" : ""}`} onClick={() => props.onBizCategory(item)}>{item}</button>
+        ))}
+      </div>
+      {props.businesses.map((item) => (
+        <button key={item.id} className="card" style={{ width: "100%", textAlign: "left", color: "inherit" }} onClick={() => props.onOpenBusiness(item.id)}>
+          <div className="spread">
+            <strong>{item.name}</strong>
+            <span className="stars">{item.reviewCount ? `${item.avgRating.toFixed(1)} ★` : "New"}</span>
+          </div>
+          <div className="muted">{item.category} · {item.city} · {item.reviewCount} reviews</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
+  const [prompt, setPrompt] = useState("");
+  const [bounty, setBounty] = useState(300);
+  const [custom, setCustom] = useState("");
+  const [expiryId, setExpiryId] = useState<(typeof EXPIRY_OPTIONS)[number]["id"]>("2h");
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!props.draftPin) return;
+    setBusy(true);
+    try {
+      const bountyCents = custom ? Math.round(Number(custom) * 100) : bounty;
+      const data = await api<{ me: UserPublic }>("/api/requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          lat: props.draftPin.lat,
+          lng: props.draftPin.lng,
+          placeName: props.placeName,
+          prompt,
+          bountyCents,
+          expiryId,
+          businessId: props.linkedBusinessId,
+        }),
+      });
+      props.onMe(data.me);
+      await props.onRefresh();
+      props.onToast("Request posted. Demo bounty is on hold.");
+      props.onClose();
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : "Could not create request");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <div className="spread">
+        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Request a live photo</h2>
+        <button className="tiny" onClick={props.onClose}>Close</button>
+      </div>
+      <p className="muted">The bounty is held from your Demo Wallet until someone nearby fulfills it.</p>
+      <input className="field" value={props.placeName} onChange={(e) => props.onPlaceName(e.target.value)} placeholder="Place name" />
+      <textarea className="area" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={props.linkedBusinessId ? "Is there a line right now? How full is the patio?" : "What do you want to see right now? Weather, crowd, sunset, street view…"} />
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        {BOUNTY_PRESETS.map((item) => (
+          <button key={item} className={`chip ${!custom && bounty === item ? "active" : ""}`} onClick={() => { setBounty(item); setCustom(""); }}>
+            {money(item)}
+          </button>
+        ))}
+      </div>
+      <input className="field" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Custom bounty in dollars" inputMode="decimal" />
+      <div className="row">
+        {EXPIRY_OPTIONS.map((item) => (
+          <button key={item.id} className={`chip ${expiryId === item.id ? "active" : ""}`} onClick={() => setExpiryId(item.id)}>{item.label}</button>
+        ))}
+      </div>
+      <button className="primary" disabled={busy} onClick={submit}>{busy ? "Posting…" : "Hold bounty and post"}</button>
+    </div>
+  );
+}
+
+function CreateBusinessForm(props: Parameters<typeof Panel>[0]) {
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("Cafes");
+  const [city, setCity] = useState(props.cityGuess);
+  const [address, setAddress] = useState(props.placeName);
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setCity(props.cityGuess);
+    setAddress(props.placeName);
+  }, [props.cityGuess, props.placeName]);
+
+  async function submit() {
+    if (!props.draftPin) return;
+    setBusy(true);
+    try {
+      const data = await api<{ business: Business }>("/api/businesses", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name,
+          category,
+          city,
+          address,
+          description,
+          lat: props.draftPin.lat,
+          lng: props.draftPin.lng,
+        }),
+      });
+      await props.onRefresh();
+      props.onToast("Business added to the map");
+      props.onOpenBusiness(data.business.id);
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : "Could not add business");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <div className="spread">
+        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Add a business</h2>
+        <button className="tiny" onClick={props.onClose}>Close</button>
+      </div>
+      <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Business name" />
+      <select className="select" value={category} onChange={(e) => setCategory(e.target.value as (typeof CATEGORIES)[number])}>
+        {CATEGORIES.map((item) => <option key={item}>{item}</option>)}
+      </select>
+      <input className="field" value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" />
+      <input className="field" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Address or location" />
+      <textarea className="area" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short description" />
+      <button className="primary" disabled={busy} onClick={submit}>{busy ? "Saving…" : "Pin this business"}</button>
+    </div>
+  );
+}
+
+function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequest }) {
+  const { request, me } = props;
+  const mine = me?.id === request.requesterId;
+  return (
+    <div className="stack">
+      <div className="spread">
+        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>{request.placeName}</h2>
+        <button className="tiny" onClick={props.onClose}>Close</button>
+      </div>
+      <div className="spread">
+        <span style={{ color: "var(--accent)", fontWeight: 700 }}>{money(request.bountyCents)} demo bounty</span>
+        <span className="muted">{request.status === "open" ? timeLeft(request.expiresAt) : request.status}</span>
+      </div>
+      <p>{request.prompt}</p>
+      <p className="muted">Asked by {request.requesterName}{request.businessName ? ` · ${request.businessName}` : ""}</p>
+      {request.businessId && (
+        <button className="ghost" onClick={() => props.onOpenBusiness(request.businessId!)}>View business</button>
+      )}
+      {request.status === "fulfilled" && request.photoUrl && (
+        <>
+          <img className="photo-hero" src={request.photoUrl} alt={`Live photo from ${request.placeName}`} />
+          <div className="muted">
+            {request.locationMode === "gps" ? "GPS Verified" : "Demo Location"} · {request.photographerName}
+          </div>
+          {request.capturedAt && <div className="muted">{formatStamp(request.capturedAt)}</div>}
+          {request.extraTipCents > 0 && <div>Extra tips: {money(request.extraTipCents)}</div>}
+          {mine && <TipButtons requestId={request.id} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
+        </>
+      )}
+      {request.status === "open" && !mine && <FulfillForm request={request} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
+      {request.status === "open" && mine && <p className="muted">Waiting for someone at this location to send a live photo.</p>}
+    </div>
+  );
+}
+
+function FulfillForm({
+  request,
+  onDone,
+  onToast,
+  onMe,
+}: {
+  request: PhotoRequest;
+  onDone: () => Promise<void>;
+  onToast: (message: string) => void;
+  onMe: (user: UserPublic) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => () => streamRef.current?.getTracks().forEach((track) => track.stop()), []);
+
+  async function startCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      streamRef.current = stream;
+      setCameraOn(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+    } catch {
+      onToast("Camera unavailable. Use capture or upload instead.");
+    }
+  }
+
+  async function snap() {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    canvas.getContext("2d")?.drawImage(video, 0, 0);
+    const next = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
+    if (!next) return;
+    setBlob(next);
+    setPreview(URL.createObjectURL(next));
+  }
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    const compressed = await compressImage(file);
+    setBlob(compressed);
+    setPreview(URL.createObjectURL(compressed));
+  }
+
+  async function submit(mode: "gps" | "demo") {
+    if (!blob) {
+      onToast("Take or upload a photo first");
+      return;
+    }
+    setBusy(true);
+    try {
+      let lat = request.lat;
+      let lng = request.lng;
+      let locationMode: "gps" | "demo" = "demo";
+      if (mode === "gps" && navigator.geolocation) {
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 8000 });
+        }).catch(() => null);
+        if (position) {
+          lat = position.coords.latitude;
+          lng = position.coords.longitude;
+          locationMode = "gps";
+        } else {
+          onToast("GPS unavailable. Submitting with Demo Location.");
+        }
+      }
+      const form = new FormData();
+      form.set("photo", blob, "livespot.jpg");
+      form.set("lat", String(lat));
+      form.set("lng", String(lng));
+      form.set("locationMode", locationMode);
+      form.set("capturedAt", new Date().toISOString());
+      const data = await api<{ me: UserPublic }>(`/api/requests/${request.id}/fulfill`, { method: "POST", body: form });
+      onMe(data.me);
+      await onDone();
+      onToast(`Photo submitted. ${money(request.bountyCents)} added to your Demo Wallet.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not submit photo");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <h3 style={{ margin: 0 }}>Take the live photo</h3>
+      {cameraOn && <video ref={videoRef} className="camera-preview" playsInline muted />}
+      {preview && <img className="photo-hero" src={preview} alt="Selected live photo preview" />}
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <button className="ghost" onClick={startCamera}>Open live camera</button>
+        {cameraOn && <button className="ghost" onClick={snap}>Capture frame</button>}
+        <label className="ghost" style={{ display: "inline-block" }}>
+          Camera capture
+          <input hidden type="file" accept="image/*" capture="environment" onChange={(e) => onFile(e.target.files?.[0])} />
+        </label>
+        <label className="ghost" style={{ display: "inline-block" }}>
+          Upload photo
+          <input hidden type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0])} />
+        </label>
+      </div>
+      <button className="primary" disabled={busy} onClick={() => submit("gps")}>Submit with GPS if available</button>
+      <button className="ghost" disabled={busy} onClick={() => submit("demo")}>Submit with Demo Location</button>
+      <p className="muted">Demo Location is for testing from afar and is labeled separately from GPS Verified.</p>
+    </div>
+  );
+}
+
+function TipButtons({
+  requestId,
+  onDone,
+  onToast,
+  onMe,
+}: {
+  requestId: string;
+  onDone: () => Promise<void>;
+  onToast: (message: string) => void;
+  onMe: (user: UserPublic) => void;
+}) {
+  async function tip(amountCents: number) {
+    try {
+      const data = await api<{ me: UserPublic }>(`/api/requests/${requestId}/tip`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ amountCents }),
+      });
+      onMe(data.me);
+      await onDone();
+      onToast(`Sent a ${money(amountCents)} demo tip`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not send tip");
+    }
+  }
+  return (
+    <div className="row">
+      <span className="muted">Extra tip</span>
+      {[100, 200, 500].map((amount) => (
+        <button key={amount} className="tiny" onClick={() => tip(amount)}>+{money(amount)}</button>
+      ))}
+    </div>
+  );
+}
+
+function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
+  const business = props.detail?.business ?? props.selectedBusiness;
+  const [stars, setStars] = useState(5);
+  const [body, setBody] = useState("");
+  if (!business) return null;
+
+  async function rate() {
+    try {
+      await api(`/api/businesses/${business!.id}/reviews`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stars, body }),
+      });
+      const detail = await api<BusinessDetail>(`/api/businesses/${business!.id}`);
+      await props.onRefresh();
+      props.onToast("Rating saved");
+      setBody("");
+      props.onOpenBusiness(business!.id);
+      void detail;
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : "Could not save rating");
+    }
+  }
+
+  return (
+    <div className="stack">
+      <div className="spread">
+        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>{business.name}</h2>
+        <button className="tiny" onClick={props.onClose}>Close</button>
+      </div>
+      <div className="muted">{business.category} · {business.address}, {business.city}</div>
+      <div className="stars">
+        {business.reviewCount ? `${business.avgRating.toFixed(1)} ★ · ${business.reviewCount} reviews` : "No ratings yet"}
+      </div>
+      <p>{business.description}</p>
+      <button className="primary" onClick={() => props.onStartRequestAtBusiness(business)}>Request a Live Photo Here</button>
+      {(props.detail?.photos.length ?? 0) > 0 && (
+        <div className="stack">
+          <strong>Recent live photos</strong>
+          <div className="thumb-row">
+            {props.detail!.photos.map((photo) => (
+              <button key={photo.id} className="photo-pin" onClick={() => props.onOpenRequest(photo.id)}>
+                <img src={photo.photoUrl!} alt={photo.prompt} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {(props.detail?.openRequests.length ?? 0) > 0 && (
+        <div className="stack">
+          <strong>Open photo requests here</strong>
+          {props.detail!.openRequests.map((item) => (
+            <button key={item.id} className="card" style={{ width: "100%", textAlign: "left", color: "inherit" }} onClick={() => props.onOpenRequest(item.id)}>
+              {item.prompt} · {money(item.bountyCents)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="card">
+        <strong>Rate this place</strong>
+        <div className="row" style={{ margin: "8px 0" }}>
+          {[1, 2, 3, 4, 5].map((value) => (
+            <button key={value} className={`chip ${stars === value ? "active" : ""}`} onClick={() => setStars(value)}>{value} ★</button>
+          ))}
+        </div>
+        <textarea className="area" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Optional short review" />
+        <button className="primary" style={{ marginTop: 8 }} onClick={rate}>Save rating</button>
+      </div>
+      <div className="stack">
+        {(props.detail?.reviews ?? []).map((review) => (
+          <div key={review.id} className="card">
+            <div className="spread">
+              <strong>{review.displayName}</strong>
+              <span className="stars">{review.stars} ★</span>
+            </div>
+            {review.body && <div>{review.body}</div>}
+            <div className="muted">{timeAgo(review.createdAt)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WalletView(props: Parameters<typeof Panel>[0]) {
+  const [name, setName] = useState(props.me?.displayName ?? "");
+  useEffect(() => setName(props.me?.displayName ?? ""), [props.me?.displayName]);
+
+  async function saveName() {
+    try {
+      const data = await api<{ me: UserPublic }>("/api/session", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ displayName: name }),
+      });
+      props.onMe(data.me);
+      props.onToast("Display name updated");
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : "Could not update name");
+    }
+  }
+
+  async function topup() {
+    try {
+      const data = await api<{ me: UserPublic }>("/api/session/topup", { method: "POST" });
+      props.onMe(data.me);
+      await props.onRefresh();
+      props.onToast("+$50 demo credits added");
+    } catch (err) {
+      props.onToast(err instanceof Error ? err.message : "Could not top up");
+    }
+  }
+
+  return (
+    <div className="stack">
+      <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Demo Wallet</h2>
+      <div className="card">
+        <div className="demo-pill">Demo Mode · not real money</div>
+        <div style={{ fontSize: 36, fontFamily: "var(--font-fraunces), serif", margin: "8px 0" }}>
+          {props.me ? money(props.me.walletCents, true) : "…"}
+        </div>
+        <button className="primary" onClick={topup}>+$50 Demo Credits</button>
+      </div>
+      <div className="card">
+        <div className="muted">Display name</div>
+        <div className="row" style={{ marginTop: 8 }}>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="ghost" onClick={saveName}>Save</button>
+        </div>
+      </div>
+      <div className="stack">
+        {props.ledger.map((entry) => (
+          <div key={entry.id} className="spread card">
+            <span>{entry.kind.replace("_", " ")}</span>
+            <strong>{entry.amountCents > 0 ? "+" : ""}{money(entry.amountCents, true)}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
