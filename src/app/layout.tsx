@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces, Outfit } from "next/font/google";
+import { Fraunces, Heebo, Outfit } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
@@ -13,9 +13,14 @@ const fraunces = Fraunces({
   variable: "--font-fraunces",
 });
 
+const heebo = Heebo({
+  subsets: ["hebrew", "latin"],
+  variable: "--font-heebo",
+});
+
 export const metadata: Metadata = {
-  title: "EyeOn — Live photos and reviews from anywhere",
-  description: "Request live photos, videos, and business reviews from anywhere, then fulfill nearby requests.",
+  title: "EyeOn — תמונות וביקורות חיות מכל מקום",
+  description: "בקשו תמונות, סרטונים וביקורות חיות מכל מקום, ומלאו בקשות קרובות.",
   applicationName: "EyeOn",
   appleWebApp: {
     title: "EyeOn",
@@ -25,8 +30,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="he" dir="rtl" suppressHydrationWarning>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var l=localStorage.getItem("eyeon_lang");if(l!=="en")l="he";document.documentElement.lang=l;document.documentElement.dir=l==="he"?"rtl":"ltr";document.title=l==="he"?"EyeOn — תמונות וביקורות חיות מכל מקום":"EyeOn — Live photos and reviews from anywhere";}catch(e){}`,
+          }}
+        />
         <meta property="og:title" content="EyeOn" />
         <meta property="og:image" content="/og.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
@@ -34,7 +44,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <meta property="og:image:height" content="630" />
         <meta name="twitter:card" content="summary_large_image" />
       </head>
-      <body className={`${outfit.variable} ${fraunces.variable}`}>{children}</body>
+      <body className={`${outfit.variable} ${fraunces.variable} ${heebo.variable}`}>{children}</body>
     </html>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Business, PhotoRequest } from "@/lib/types";
-import { requestBadge } from "@/lib/types";
+import { localizedBadge, t, type Locale } from "@/lib/i18n";
 
 type MapFilter = "all" | "requests" | "businesses";
 
@@ -14,6 +14,7 @@ type Props = {
   selectedBusinessId: string | null;
   draftPin: { lat: number; lng: number } | null;
   flyTo: { lat: number; lng: number; zoom?: number } | null;
+  locale: Locale;
   onMapClick: (lat: number, lng: number) => void;
   onSelectRequest: (id: string) => void;
   onSelectBusiness: (id: string) => void;
@@ -27,17 +28,21 @@ export default function WorldMap({
   selectedBusinessId,
   draftPin,
   flyTo,
+  locale,
   onMapClick,
   onSelectRequest,
   onSelectBusiness,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
+  const zoomRef = useRef<import("leaflet").Control.Zoom | null>(null);
   const layerRef = useRef<import("leaflet").LayerGroup | null>(null);
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
   const clickRef = useRef(onMapClick);
+  const localeRef = useRef(locale);
   const [ready, setReady] = useState(false);
   clickRef.current = onMapClick;
+  localeRef.current = locale;
 
   useEffect(() => {
     let cancelled = false;
@@ -50,7 +55,7 @@ export default function WorldMap({
         worldCopyJump: true,
         minZoom: 2,
       }).setView([22, 12], 2.4);
-      L.control.zoom({ position: "bottomright" }).addTo(map);
+      zoomRef.current = L.control.zoom({ position: localeRef.current === "he" ? "bottomright" : "bottomleft" }).addTo(map);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors",
         maxZoom: 19,
@@ -83,7 +88,7 @@ export default function WorldMap({
           const icon = L.divIcon({
             className: "pin-wrap",
             html: `<button class="photo-pin ${selected ? "is-selected" : ""}" type="button">${
-              poster ? `<img src="${poster}" alt="" />` : `<span class="video-pin-label">VIDEO</span>`
+              poster ? `<img src="${poster}" alt="" />` : `<span class="video-pin-label">${t(locale, "videoPin")}</span>`
             }</button>`,
             iconSize: [46, 46],
             iconAnchor: [23, 23],
@@ -97,9 +102,9 @@ export default function WorldMap({
         } else if (request.status === "open") {
           const icon = L.divIcon({
             className: "pin-wrap",
-            html: `<button class="bounty-pin ${selected ? "is-selected" : ""}" type="button"><span>${requestBadge(request.requestType, request.bountyCents)}</span></button>`,
-            iconSize: [108, 28],
-            iconAnchor: [54, 28],
+            html: `<button class="bounty-pin ${selected ? "is-selected" : ""}" type="button" dir="${locale === "he" ? "rtl" : "ltr"}"><span>${localizedBadge(locale, request.requestType, request.bountyCents)}</span></button>`,
+            iconSize: [locale === "he" ? 132 : 108, 30],
+            iconAnchor: [locale === "he" ? 66 : 54, 30],
           });
           const marker = L.marker([request.lat, request.lng], { icon, zIndexOffset: selected ? 700 : 300 });
           marker.on("click", (event) => {
@@ -114,10 +119,10 @@ export default function WorldMap({
     if (filter !== "requests") {
       for (const business of businesses) {
         const selected = business.id === selectedBusinessId;
-        const rating = business.reviewCount ? business.avgRating.toFixed(1) : "New";
+        const rating = business.reviewCount ? business.avgRating.toFixed(1) : t(locale, "newBusiness");
         const icon = L.divIcon({
           className: "pin-wrap",
-          html: `<button class="biz-pin ${selected ? "is-selected" : ""}" type="button"><span>★ ${rating}</span></button>`,
+          html: `<button class="biz-pin ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>★ ${rating}</span></button>`,
           iconSize: [62, 26],
           iconAnchor: [31, 40],
         });
@@ -148,8 +153,14 @@ export default function WorldMap({
     draftPin,
     onSelectRequest,
     onSelectBusiness,
+    locale,
     ready,
   ]);
+
+  useEffect(() => {
+    zoomRef.current?.setPosition(locale === "he" ? "bottomright" : "bottomleft");
+    mapRef.current?.invalidateSize();
+  }, [locale]);
 
   useEffect(() => {
     if (!flyTo || !mapRef.current) return;

@@ -26,7 +26,8 @@ export function timeLeft(iso: string) {
 
 export function formatStamp(iso: string) {
   const date = new Date(iso);
-  return `${date.toISOString().replace("T", " ").slice(0, 19)} UTC · ${date.toLocaleString()}`;
+  const locale = typeof document !== "undefined" && document.documentElement.lang === "en" ? "en-US" : "he-IL";
+  return `${date.toISOString().replace("T", " ").slice(0, 19)} UTC · ${date.toLocaleString(locale)}`;
 }
 
 export async function compressImage(file: File): Promise<Blob> {
@@ -47,7 +48,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...init });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof data.error === "string" ? data.error : "Something went wrong");
+    const message = typeof data.error === "string" ? data.error : "Something went wrong";
+    const { translateError } = await import("./i18n");
+    throw new Error(translateError(message));
   }
   return data as T;
 }

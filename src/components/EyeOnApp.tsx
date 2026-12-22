@@ -3,8 +3,10 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Business, LedgerEntry, PhotoRequest, RequestType, Review, UserPublic } from "@/lib/types";
-import { BOUNTY_PRESETS, CATEGORIES, EXPIRY_OPTIONS, REQUEST_TYPES, requestBadge } from "@/lib/types";
-import { api, compressImage, formatStamp, money, timeAgo, timeLeft } from "@/lib/format";
+import { BOUNTY_PRESETS, CATEGORIES, EXPIRY_OPTIONS, REQUEST_TYPES } from "@/lib/types";
+import { api, compressImage, formatStamp, money } from "@/lib/format";
+import { categoryLabel, expiryLabel, ledgerLabel, localizedBadge, requestTypeCopy, statusLabel, timeAgoLabel, timeLeftLabel } from "@/lib/i18n";
+import { useI18n } from "@/lib/locale";
 import { haversineKm } from "@/lib/validate";
 
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
@@ -48,6 +50,7 @@ type BusinessDetail = {
 };
 
 export default function EyeOnApp() {
+  const { locale, setLocale, t } = useI18n();
   const [me, setMe] = useState<UserPublic | null>(null);
   const [requests, setRequests] = useState<PhotoRequest[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -275,6 +278,7 @@ export default function EyeOnApp() {
         selectedBusinessId={selectedBusiness?.id ?? null}
         draftPin={draftPin}
         flyTo={flyTo}
+        locale={locale}
         onMapClick={dropPin}
         onSelectRequest={openRequest}
         onSelectBusiness={openBusiness}
@@ -289,9 +293,19 @@ export default function EyeOnApp() {
             <circle cx="16.7" cy="12.55" r="0.65" fill="#ff7a45" />
           </svg>
           <strong>EyeOn</strong>
-          <span className="demo-pill">Demo Mode</span>
+          <span className="demo-pill">{t("demoMode")}</span>
         </div>
-        <button className="wallet-chip" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>
+        <button
+          className="lang-switch"
+          type="button"
+          aria-label={t("language")}
+          onClick={() => setLocale(locale === "he" ? "en" : "he")}
+        >
+          <span className={locale === "he" ? "active" : ""}>עברית</span>
+          <span aria-hidden="true">/</span>
+          <span className={locale === "en" ? "active" : ""}>EN</span>
+        </button>
+        <button className="wallet-chip" dir="ltr" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>
           {me ? money(me.walletCents, true) : "…"}
         </button>
       </header>
@@ -300,7 +314,7 @@ export default function EyeOnApp() {
         <input
           className="search-box"
           value={query}
-          placeholder="Search a city, street, or landmark"
+          placeholder={t("searchPlace")}
           onChange={(event) => searchPlaces(event.target.value)}
         />
         {results.length > 0 && (
@@ -324,34 +338,34 @@ export default function EyeOnApp() {
       <div className="filter-row">
         {(["all", "requests", "businesses"] as MapFilter[]).map((item) => (
           <button key={item} className={`chip ${filter === item ? "active" : ""}`} onClick={() => setFilter(item)}>
-            {item === "all" ? "All" : item === "requests" ? "Requests" : "Businesses"}
+            {item === "all" ? t("all") : item === "requests" ? t("requests") : t("businesses")}
           </button>
         ))}
       </div>
 
       <div className="mode-row">
         <button className={`chip ${pinMode === "request" ? "active" : ""}`} onClick={() => setPinMode("request")}>
-          Tap map to request
+          {t("tapMapRequest")}
         </button>
         <button className={`chip ${pinMode === "business" ? "active" : ""}`} onClick={() => setPinMode("business")}>
-          Tap map to add business
+          {t("tapMapBusiness")}
         </button>
       </div>
 
       <aside className="sidebar">
         <div className="spread">
           <div>
-            <div className="muted">Signed in as</div>
+            <div className="muted">{t("signedInAs")}</div>
             <strong>{me?.displayName ?? "…"}</strong>
           </div>
-          <div className="demo-pill">Demo wallet {me ? money(me.walletCents, true) : ""}</div>
+          <div className="demo-pill">{t("demoWallet")} {me ? money(me.walletCents, true) : ""}</div>
         </div>
         <div className="desktop-actions">
-          <button className="primary" onClick={() => setPinMode("request")}>Request media</button>
+          <button className="primary" onClick={() => setPinMode("request")}>{t("requestMedia")}</button>
           <button className="ghost" onClick={() => { setPinMode("business"); setSheet({ kind: "list" }); setTab("businesses"); }}>
-            Businesses
+            {t("businesses")}
           </button>
-          <button className="ghost" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>Wallet</button>
+          <button className="ghost" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>{t("wallet")}</button>
         </div>
         <div className="row" style={{ marginBottom: 10 }}>
           {(["map", "requests", "businesses"] as Tab[]).map((item) => (
@@ -359,7 +373,7 @@ export default function EyeOnApp() {
               setTab(item);
               setSheet(item === "wallet" ? { kind: "wallet" } : { kind: "list" });
             }}>
-              {item === "map" ? "Live" : item === "requests" ? "Requests" : "Directory"}
+              {item === "map" ? t("live") : item === "requests" ? t("requests") : t("directory")}
             </button>
           ))}
         </div>
@@ -369,8 +383,8 @@ export default function EyeOnApp() {
       {(tab !== "map" || sheet.kind !== "none") && !sheetCollapsed && (
         <section className="sheet" key={`${tab}-${sheet.kind}-${"id" in sheet ? sheet.id : ""}`}>
           <div className="sheet-toolbar">
-            <button className="sheet-handle" aria-label="Hide panel" onClick={() => setSheetCollapsed(true)} />
-            <button className="tiny" onClick={() => setSheetCollapsed(true)}>Hide</button>
+            <button className="sheet-handle" aria-label={t("hidePanel")} onClick={() => setSheetCollapsed(true)} />
+            <button className="tiny" onClick={() => setSheetCollapsed(true)}>{t("hide")}</button>
           </div>
           {panel}
         </section>
@@ -378,22 +392,22 @@ export default function EyeOnApp() {
 
       {sheetCollapsed && (
         <button className="sheet-peek" onClick={() => setSheetCollapsed(false)}>
-          Show {tab === "businesses" ? "places" : tab === "wallet" ? "wallet" : "requests"}
+          {tab === "businesses" ? t("showPlaces") : tab === "wallet" ? t("showWallet") : t("showRequests")}
         </button>
       )}
 
       {sheetCollapsed || sheet.kind === "none" ? (
-        <button className="fab" onClick={() => showToast("Tap anywhere on the map to drop a pin")}>
-          Drop a pin
+        <button className="fab" onClick={() => showToast(t("dropPinHint"))}>
+          {t("dropPin")}
         </button>
       ) : null}
 
       <nav className="bottom-nav">
         {([
-          ["map", "Map"],
-          ["requests", "Requests"],
-          ["businesses", "Places"],
-          ["wallet", "Wallet"],
+          ["map", t("map")],
+          ["requests", t("requests")],
+          ["businesses", t("places")],
+          ["wallet", t("wallet")],
         ] as Array<[Tab, string]>).map(([id, label]) => (
           <button
             key={id}
@@ -475,35 +489,37 @@ function Panel(props: {
 }
 
 function RequestList(props: Parameters<typeof Panel>[0]) {
+  const { locale, t } = useI18n();
   return (
     <div className="stack">
       <div className="spread">
-        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Live media requests</h2>
+        <h2 className="panel-title">{t("liveMediaRequests")}</h2>
         <span className="muted">{props.requests.length}</span>
       </div>
       <div className="row">
-        <button className={`chip ${props.requestFilter === "open" ? "active" : ""}`} onClick={() => props.onRequestFilter("open")}>Open</button>
-        <button className={`chip ${props.requestFilter === "fulfilled" ? "active" : ""}`} onClick={() => props.onRequestFilter("fulfilled")}>Fulfilled</button>
-        <button className={`chip ${props.requestSort === "newest" ? "active" : ""}`} onClick={() => props.onRequestSort("newest")}>Newest</button>
-        <button className={`chip ${props.requestSort === "bounty" ? "active" : ""}`} onClick={() => props.onRequestSort("bounty")}>Highest bounty</button>
+        <button className={`chip ${props.requestFilter === "open" ? "active" : ""}`} onClick={() => props.onRequestFilter("open")}>{t("open")}</button>
+        <button className={`chip ${props.requestFilter === "fulfilled" ? "active" : ""}`} onClick={() => props.onRequestFilter("fulfilled")}>{t("fulfilled")}</button>
+        <button className={`chip ${props.requestSort === "newest" ? "active" : ""}`} onClick={() => props.onRequestSort("newest")}>{t("newest")}</button>
+        <button className={`chip ${props.requestSort === "bounty" ? "active" : ""}`} onClick={() => props.onRequestSort("bounty")}>{t("highestBounty")}</button>
       </div>
       <div className="row" style={{ flexWrap: "wrap" }}>
-        <button className={`chip ${props.typeFilter === "all" ? "active" : ""}`} onClick={() => props.onTypeFilter("all")}>All types</button>
+        <button className={`chip ${props.typeFilter === "all" ? "active" : ""}`} onClick={() => props.onTypeFilter("all")}>{t("allTypes")}</button>
         {REQUEST_TYPES.map((item) => (
           <button key={item.id} className={`chip ${props.typeFilter === item.id ? "active" : ""}`} onClick={() => props.onTypeFilter(item.id)}>
-            {item.title}
+            {requestTypeCopy(locale, item.id).title}
           </button>
         ))}
       </div>
+      {props.requests.length === 0 && <p className="muted">{t("noRequests")}</p>}
       {props.requests.map((item) => (
         <div key={item.id} className="card">
-          <button style={{ width: "100%", textAlign: "left", color: "inherit", background: "none", border: 0, padding: 0 }} onClick={() => props.onOpenRequest(item.id)}>
+          <button style={{ width: "100%", textAlign: "start", color: "inherit", background: "none", border: 0, padding: 0 }} onClick={() => props.onOpenRequest(item.id)}>
             <div className="spread">
               <strong>{item.placeName}</strong>
-              <span className="type-badge">{requestBadge(item.requestType, item.bountyCents)}</span>
+              <span className="type-badge">{localizedBadge(locale, item.requestType, item.bountyCents)}</span>
             </div>
             <div>{item.prompt}</div>
-            <div className="muted">{item.status === "open" ? timeLeft(item.expiresAt) : timeAgo(item.fulfilledAt ?? item.createdAt)} · {item.requesterName}</div>
+            <div className="muted">{item.status === "open" ? timeLeftLabel(locale, item.expiresAt) : timeAgoLabel(locale, item.fulfilledAt ?? item.createdAt)} · {item.requesterName}</div>
           </button>
           {item.status === "fulfilled" && item.photoUrl && <MediaView request={item} compact />}
         </div>
@@ -513,22 +529,24 @@ function RequestList(props: Parameters<typeof Panel>[0]) {
 }
 
 function BusinessList(props: Parameters<typeof Panel>[0]) {
+  const { locale, t } = useI18n();
   return (
     <div className="stack">
-      <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Businesses</h2>
-      <input className="field" value={props.bizQuery} placeholder="Search name, city, or category" onChange={(e) => props.onBizQuery(e.target.value)} />
+      <h2 className="panel-title">{t("businesses")}</h2>
+      <input className="field" value={props.bizQuery} placeholder={t("searchBusiness")} onChange={(e) => props.onBizQuery(e.target.value)} />
       <div className="row" style={{ flexWrap: "wrap" }}>
         {["All", ...CATEGORIES].map((item) => (
-          <button key={item} className={`chip ${props.bizCategory === item ? "active" : ""}`} onClick={() => props.onBizCategory(item)}>{item}</button>
+          <button key={item} className={`chip ${props.bizCategory === item ? "active" : ""}`} onClick={() => props.onBizCategory(item)}>{categoryLabel(locale, item)}</button>
         ))}
       </div>
+      {props.businesses.length === 0 && <p className="muted">{t("noBusinesses")}</p>}
       {props.businesses.map((item) => (
-        <button key={item.id} className="card" style={{ width: "100%", textAlign: "left", color: "inherit" }} onClick={() => props.onOpenBusiness(item.id)}>
+        <button key={item.id} className="card" style={{ width: "100%", textAlign: "start", color: "inherit" }} onClick={() => props.onOpenBusiness(item.id)}>
           <div className="spread">
             <strong>{item.name}</strong>
-            <span className="stars">{item.reviewCount ? `${item.avgRating.toFixed(1)} ★` : "New"}</span>
+            <span className="stars" dir="ltr">{item.reviewCount ? `${item.avgRating.toFixed(1)} ★` : t("newBusiness")}</span>
           </div>
-          <div className="muted">{item.category} · {item.city} · {item.reviewCount} reviews</div>
+          <div className="muted">{categoryLabel(locale, item.category)} · {item.city} · {item.reviewCount} {t("reviewsCount")}</div>
         </button>
       ))}
     </div>
@@ -536,6 +554,7 @@ function BusinessList(props: Parameters<typeof Panel>[0]) {
 }
 
 function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
+  const { locale, t } = useI18n();
   const [prompt, setPrompt] = useState("");
   const [requestType, setRequestType] = useState<RequestType>(props.initialRequestType ?? "special_request");
   const [bounty, setBounty] = useState(props.initialRequestType === "business_review" ? 0 : 300);
@@ -570,13 +589,13 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
     try {
       const bountyCents = lockedPrice ?? (custom ? Math.round(Number(custom) * 100) : bounty);
       if (bountyCents == null || !Number.isInteger(bountyCents) || bountyCents < 0 || (customPrice && !reviewRequest && bountyCents <= 0)) {
-        props.onToast(reviewRequest ? "Choose Free or a price of $0 or more" : "Set a price above $0");
+        props.onToast(reviewRequest ? t("chooseReviewPrice") : t("setPriceAboveZero"));
         setBusy(false);
         return;
       }
       const typedBusinessName = businessName.trim();
       if (reviewRequest && !typedBusinessName && !pickedBusinessId && !props.linkedBusinessId) {
-        props.onToast("Pick a nearby business or enter a business name");
+        props.onToast(t("pickBusiness"));
         setBusy(false);
         return;
       }
@@ -602,10 +621,10 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
       });
       props.onMe(data.me);
       await props.onRefresh();
-      props.onToast(bountyCents > 0 ? "Request posted. Demo bounty is on hold." : "Free request posted.");
+      props.onToast(bountyCents > 0 ? t("requestPostedHold") : t("freeRequestPosted"));
       props.onClose();
     } catch (err) {
-      props.onToast(err instanceof Error ? err.message : "Could not create request");
+      props.onToast(err instanceof Error ? err.message : t("couldNotCreate"));
     } finally {
       setBusy(false);
     }
@@ -614,8 +633,8 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
   return (
     <div className="stack">
       <div className="spread">
-        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Create a request</h2>
-        <button className="tiny" onClick={props.onClose}>Close</button>
+        <h2 className="panel-title">{t("createRequest")}</h2>
+        <button className="tiny" onClick={props.onClose}>{t("close")}</button>
       </div>
       <div className="type-grid">
         {REQUEST_TYPES.map((item) => (
@@ -625,15 +644,15 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
             onClick={() => setRequestType(item.id)}
           >
             <span className="type-icon">{item.icon}</span>
-            <strong>{item.title}</strong>
-            <span>{item.priceLabel}</span>
+            <strong>{requestTypeCopy(locale, item.id).title}</strong>
+            <span>{requestTypeCopy(locale, item.id).priceLabel}</span>
           </button>
         ))}
       </div>
       {reviewRequest && (
         <div className="stack">
-          <strong>Business to review</strong>
-          {linkedBusiness && !businessName.trim() && <div className="muted">Linked to {linkedBusiness.name}, {linkedBusiness.city}</div>}
+          <strong>{t("businessToReview")}</strong>
+          {linkedBusiness && !businessName.trim() && <div className="muted">{t("linkedTo")} {linkedBusiness.name}, {linkedBusiness.city}</div>}
           {nearbyBusinesses.length > 0 && (
             <div className="row" style={{ flexWrap: "wrap" }}>
               {nearbyBusinesses.map(({ item, km }) => (
@@ -646,7 +665,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
                     props.onPlaceName(`${item.name}, ${item.city}`);
                   }}
                 >
-                  {item.name} · {km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`}
+                  {item.name} · {km < 1 ? `${Math.round(km * 1000)} ${t("meters")}` : `${km.toFixed(1)} ${t("km")}`}
                 </button>
               ))}
             </div>
@@ -658,23 +677,23 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
               setBusinessName(e.target.value);
               if (e.target.value.trim()) setPickedBusinessId(null);
             }}
-            placeholder="Or enter a business name"
+            placeholder={t("enterBusinessName")}
           />
         </div>
       )}
-      <input className="field" value={props.placeName} onChange={(e) => props.onPlaceName(e.target.value)} placeholder="Place name" />
+      <input className="field" value={props.placeName} onChange={(e) => props.onPlaceName(e.target.value)} placeholder={t("placeName")} />
       <textarea
         className="area"
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
-        placeholder={reviewRequest ? "What should the live review cover? Wait time, food, service, vibe, cleanliness…" : props.linkedBusinessId ? "Is there a line right now? How full is the patio?" : "What do you want to see right now? Weather, crowd, sunset, street view…"}
+        placeholder={reviewRequest ? t("reviewPrompt") : props.linkedBusinessId ? t("businessPrompt") : t("placePrompt")}
       />
       {customPrice ? (
         <>
           <div className="row" style={{ flexWrap: "wrap" }}>
             {reviewRequest && (
               <button className={`chip ${!custom && bounty === 0 ? "active" : ""}`} onClick={() => { setBounty(0); setCustom(""); }}>
-                Free
+                {t("free")}
               </button>
             )}
             {BOUNTY_PRESETS.map((item) => (
@@ -683,17 +702,17 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
               </button>
             ))}
           </div>
-          <input className="field" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Custom price in dollars" inputMode="decimal" />
+          <input className="field" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={t("customPrice")} inputMode="decimal" />
         </>
       ) : (
-        <input className="field" value={lockedPrice === 0 ? "$0.00" : "$1.00"} readOnly aria-label="Locked price" />
+        <input className="field" value={lockedPrice === 0 ? "$0.00" : "$1.00"} readOnly aria-label={t("lockedPrice")} />
       )}
       <div className="row">
         {EXPIRY_OPTIONS.map((item) => (
-          <button key={item.id} className={`chip ${expiryId === item.id ? "active" : ""}`} onClick={() => setExpiryId(item.id)}>{item.label}</button>
+          <button key={item.id} className={`chip ${expiryId === item.id ? "active" : ""}`} onClick={() => setExpiryId(item.id)}>{expiryLabel(locale, item.id)}</button>
         ))}
       </div>
-      <button className="primary" disabled={busy} onClick={submit}>{busy ? "Posting…" : bounty === 0 && reviewRequest && !custom ? "Post free review request" : lockedPrice === 0 ? "Post free request" : "Post request"}</button>
+      <button className="primary" disabled={busy} onClick={submit}>{busy ? t("posting") : bounty === 0 && reviewRequest && !custom ? t("postFreeReview") : lockedPrice === 0 ? t("postFreeRequest") : t("postRequest")}</button>
     </div>
   );
 }
@@ -707,6 +726,7 @@ function mediaFilename(blob: Blob, isVideo: boolean) {
 }
 
 function MediaView({ request, compact = false }: { request: PhotoRequest; compact?: boolean }) {
+  const { t } = useI18n();
   if (!request.photoUrl) return null;
   if (request.mediaKind === "video") {
     return (
@@ -721,10 +741,11 @@ function MediaView({ request, compact = false }: { request: PhotoRequest; compac
       />
     );
   }
-  return <img className={compact ? "media-compact" : "photo-hero"} src={request.photoUrl} alt={`Live photo from ${request.placeName}`} />;
+  return <img className={compact ? "media-compact" : "photo-hero"} src={request.photoUrl} alt={`${t("photoFrom")} ${request.placeName}`} />;
 }
 
 function CreateBusinessForm(props: Parameters<typeof Panel>[0]) {
+  const { locale, t } = useI18n();
   const [name, setName] = useState("");
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("Cafes");
   const [city, setCity] = useState(props.cityGuess);
@@ -755,10 +776,10 @@ function CreateBusinessForm(props: Parameters<typeof Panel>[0]) {
         }),
       });
       await props.onRefresh();
-      props.onToast("Business added to the map");
+      props.onToast(t("businessAdded"));
       props.onOpenBusiness(data.business.id);
     } catch (err) {
-      props.onToast(err instanceof Error ? err.message : "Could not add business");
+      props.onToast(err instanceof Error ? err.message : t("couldNotAddBusiness"));
     } finally {
       setBusy(false);
     }
@@ -767,44 +788,45 @@ function CreateBusinessForm(props: Parameters<typeof Panel>[0]) {
   return (
     <div className="stack">
       <div className="spread">
-        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Add a business</h2>
-        <button className="tiny" onClick={props.onClose}>Close</button>
+        <h2 className="panel-title">{t("addBusiness")}</h2>
+        <button className="tiny" onClick={props.onClose}>{t("close")}</button>
       </div>
-      <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Business name" />
+      <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("businessName")} />
       <select className="select" value={category} onChange={(e) => setCategory(e.target.value as (typeof CATEGORIES)[number])}>
-        {CATEGORIES.map((item) => <option key={item}>{item}</option>)}
+        {CATEGORIES.map((item) => <option key={item} value={item}>{categoryLabel(locale, item)}</option>)}
       </select>
-      <input className="field" value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" />
-      <input className="field" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Address or location" />
-      <textarea className="area" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short description" />
-      <button className="primary" disabled={busy} onClick={submit}>{busy ? "Saving…" : "Pin this business"}</button>
+      <input className="field" value={city} onChange={(e) => setCity(e.target.value)} placeholder={t("city")} />
+      <input className="field" value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("address")} />
+      <textarea className="area" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("shortDescription")} />
+      <button className="primary" disabled={busy} onClick={submit}>{busy ? t("saving") : t("pinBusiness")}</button>
     </div>
   );
 }
 
 function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequest }) {
+  const { locale, t } = useI18n();
   const { request, me } = props;
   const mine = me?.id === request.requesterId;
   return (
     <div className="stack">
       <div className="spread">
-        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>{request.placeName}</h2>
-        <button className="tiny" onClick={props.onClose}>Close</button>
+        <h2 className="panel-title">{request.placeName}</h2>
+        <button className="tiny" onClick={props.onClose}>{t("close")}</button>
       </div>
       <div className="spread">
-        <span className="type-badge">{requestBadge(request.requestType, request.bountyCents)}</span>
-        <span className="muted">{request.status === "open" ? timeLeft(request.expiresAt) : request.status}</span>
+        <span className="type-badge">{localizedBadge(locale, request.requestType, request.bountyCents)}</span>
+        <span className="muted">{request.status === "open" ? timeLeftLabel(locale, request.expiresAt) : statusLabel(locale, request.status)}</span>
       </div>
       <p>{request.prompt}</p>
-      <p className="muted">Asked by {request.requesterName}{request.businessName ? ` · ${request.businessName}` : ""}</p>
+      <p className="muted">{t("askedBy")} {request.requesterName}{request.businessName ? ` · ${request.businessName}` : ""}</p>
       {request.businessId && (
-        <button className="ghost" onClick={() => props.onOpenBusiness(request.businessId!)}>View business</button>
+        <button className="ghost" onClick={() => props.onOpenBusiness(request.businessId!)}>{t("viewBusiness")}</button>
       )}
       {request.status === "fulfilled" && request.requestType === "business_review" && (
         <div className="card">
           <div className="spread">
-            <strong>{request.reviewStars ?? "–"} ★</strong>
-            <span className="live-badge">Live Verified Review</span>
+            <strong className="stars" dir="ltr">{request.reviewStars ?? "–"} ★</strong>
+            <span className="live-badge">{t("liveVerified")}</span>
           </div>
           {request.reviewBody && <p>{request.reviewBody}</p>}
         </div>
@@ -813,17 +835,17 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
         <>
           {request.photoUrl && <MediaView request={request} />}
           <div className="muted">
-            {request.locationMode === "gps" ? "GPS Verified" : "Demo Location"} · {request.photographerName}
+            {request.locationMode === "gps" ? t("gpsVerified") : t("demoLocation")} · {request.photographerName}
           </div>
           {request.capturedAt && <div className="muted">{formatStamp(request.capturedAt)}</div>}
-          {request.extraTipCents > 0 && <div>Extra tips: {money(request.extraTipCents)}</div>}
+          {request.extraTipCents > 0 && <div>{t("extraTips")}: {money(request.extraTipCents)}</div>}
           {mine && <TipButtons requestId={request.id} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
         </>
       )}
       {request.status === "open" && !mine && <FulfillForm request={request} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
       {request.status === "open" && mine && (
         <p className="muted">
-          Waiting for someone at this location to send {request.requestType === "business_review" ? "a live review" : request.mediaKind === "video" ? "live video" : "a live photo"}.
+          {request.requestType === "business_review" ? t("waitingReview") : request.mediaKind === "video" ? t("waitingVideo") : t("waitingPhoto")}
         </p>
       )}
     </div>
@@ -841,6 +863,7 @@ function FulfillForm({
   onToast: (message: string) => void;
   onMe: (user: UserPublic) => void;
 }) {
+  const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -871,14 +894,14 @@ function FulfillForm({
         await videoRef.current.play();
       }
     } catch {
-      onToast("Camera unavailable. Use capture or upload instead.");
+      onToast(t("cameraUnavailable"));
     }
   }
 
   function startRecording() {
     const stream = streamRef.current;
     if (!stream || typeof MediaRecorder === "undefined") {
-      onToast("Recording is unavailable. Upload a video instead.");
+      onToast(t("recordingUnavailable"));
       return;
     }
     chunksRef.current = [];
@@ -921,7 +944,7 @@ function FulfillForm({
       setReviewMedia(videoFile ? "video" : "photo");
       if (videoFile) {
         if (file.size > 12_000_000) {
-          onToast("Video must be under 12 MB");
+          onToast(t("videoTooBig"));
           return;
         }
         setBlob(file);
@@ -931,7 +954,7 @@ function FulfillForm({
     }
     if (isVideo) {
       if (file.size > 12_000_000) {
-        onToast("Video must be under 12 MB");
+        onToast(t("videoTooBig"));
         return;
       }
       setBlob(file);
@@ -946,11 +969,11 @@ function FulfillForm({
   async function submit(mode: "gps" | "demo") {
     if (isReview) {
       if (reviewText.trim().length < 8) {
-        onToast("Write a short live review first");
+        onToast(t("writeReviewFirst"));
         return;
       }
     } else if (!blob) {
-      onToast(isVideo ? "Record or upload a video first" : "Take or upload a photo first");
+      onToast(isVideo ? t("needVideo") : t("needPhoto"));
       return;
     }
     setBusy(true);
@@ -967,7 +990,7 @@ function FulfillForm({
           lng = position.coords.longitude;
           locationMode = "gps";
         } else {
-          onToast("GPS unavailable. Submitting with Demo Location.");
+          onToast(t("gpsUnavailable"));
         }
       }
       const form = new FormData();
@@ -985,11 +1008,11 @@ function FulfillForm({
       await onDone();
       onToast(
         request.bountyCents > 0
-          ? `${isReview ? "Review" : isVideo ? "Video" : "Photo"} submitted. ${money(request.bountyCents)} added to your Demo Wallet.`
-          : `${isReview ? "Review" : isVideo ? "Video" : "Photo"} submitted.`,
+          ? `${isReview ? t("reviewSubmitted") : isVideo ? t("videoSubmitted") : t("photoSubmitted")} ${money(request.bountyCents)} ${t("addedToWallet")}`
+          : isReview ? t("reviewSubmitted") : isVideo ? t("videoSubmitted") : t("photoSubmitted"),
       );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not submit photo");
+      onToast(err instanceof Error ? err.message : t("couldNotSubmit"));
     } finally {
       setBusy(false);
     }
@@ -997,10 +1020,10 @@ function FulfillForm({
 
   return (
     <div className="stack">
-      <h3 style={{ margin: 0 }}>{isReview ? "Write the live review" : isVideo ? "Record the live video" : "Take the live photo"}</h3>
+      <h3 style={{ margin: 0 }}>{isReview ? t("writeReview") : isVideo ? t("recordVideo") : t("takePhoto")}</h3>
       {isReview && (
         <>
-          <div className="row" style={{ flexWrap: "wrap" }}>
+          <div className="row star-row" style={{ flexWrap: "wrap" }} dir="ltr">
             {[1, 2, 3, 4, 5].map((value) => (
               <button key={value} className={`chip ${reviewStars === value ? "active" : ""}`} onClick={() => setReviewStars(value)}>{value} ★</button>
             ))}
@@ -1009,21 +1032,21 @@ function FulfillForm({
             className="area"
             value={reviewText}
             onChange={(e) => setReviewText(e.target.value)}
-            placeholder="Vibe, wait time, food or service, cleanliness, and your honest take"
+            placeholder={t("reviewPlaceholder")}
           />
-          <p className="muted">Optional live photo or short video</p>
+          <p className="muted">{t("optionalMedia")}</p>
         </>
       )}
       {cameraOn && <video ref={videoRef} className="camera-preview" playsInline muted />}
-      {preview && !isVideo && <img className="photo-hero" src={preview} alt="Selected live photo preview" />}
+      {preview && !isVideo && <img className="photo-hero" src={preview} alt={t("previewAlt")} />}
       {preview && isVideo && <video className="photo-hero" src={preview} controls playsInline />}
       <div className="row" style={{ flexWrap: "wrap" }}>
-        <button className="ghost" onClick={startCamera}>Open live camera</button>
-        {cameraOn && !isVideo && <button className="ghost" onClick={snap}>Capture frame</button>}
-        {cameraOn && isVideo && !recording && <button className="ghost" onClick={startRecording}>Start recording</button>}
-        {recording && <button className="ghost" onClick={stopRecording}>Stop recording</button>}
+        <button className="ghost" onClick={startCamera}>{t("openCamera")}</button>
+        {cameraOn && !isVideo && <button className="ghost" onClick={snap}>{t("captureFrame")}</button>}
+        {cameraOn && isVideo && !recording && <button className="ghost" onClick={startRecording}>{t("startRecording")}</button>}
+        {recording && <button className="ghost" onClick={stopRecording}>{t("stopRecording")}</button>}
         <label className="ghost" style={{ display: "inline-block" }}>
-          Camera capture
+          {t("cameraCapture")}
           <input
             hidden
             type="file"
@@ -1033,13 +1056,13 @@ function FulfillForm({
           />
         </label>
         <label className="ghost" style={{ display: "inline-block" }}>
-          {isReview ? "Upload photo or video" : isVideo ? "Upload video" : "Upload photo"}
+          {isReview ? t("uploadPhotoOrVideo") : isVideo ? t("uploadVideo") : t("uploadPhoto")}
           <input hidden type="file" accept={isReview ? "image/*,video/*" : isVideo ? "video/*" : "image/*"} onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
       </div>
-      <button className="primary" disabled={busy} onClick={() => submit("gps")}>Submit with GPS if available</button>
-      <button className="ghost" disabled={busy} onClick={() => submit("demo")}>Submit with Demo Location</button>
-      <p className="muted">Demo Location is for testing from afar and is labeled separately from GPS Verified.</p>
+      <button className="primary" disabled={busy} onClick={() => submit("gps")}>{t("submitGps")}</button>
+      <button className="ghost" disabled={busy} onClick={() => submit("demo")}>{t("submitDemo")}</button>
+      <p className="muted">{t("demoLocationHelp")}</p>
     </div>
   );
 }
@@ -1055,6 +1078,7 @@ function TipButtons({
   onToast: (message: string) => void;
   onMe: (user: UserPublic) => void;
 }) {
+  const { t } = useI18n();
   async function tip(amountCents: number) {
     try {
       const data = await api<{ me: UserPublic }>(`/api/requests/${requestId}/tip`, {
@@ -1064,22 +1088,23 @@ function TipButtons({
       });
       onMe(data.me);
       await onDone();
-      onToast(`Sent a ${money(amountCents)} demo tip`);
+      onToast(`${t("sentTip")} ${money(amountCents)} ${t("tipSent")}`);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not send tip");
+      onToast(err instanceof Error ? err.message : t("couldNotTip"));
     }
   }
   return (
     <div className="row">
-      <span className="muted">Extra tip</span>
+      <span className="muted">{t("extraTip")}</span>
       {[100, 200, 500].map((amount) => (
-        <button key={amount} className="tiny" onClick={() => tip(amount)}>+{money(amount)}</button>
+        <button key={amount} className="tiny" dir="ltr" onClick={() => tip(amount)}>+{money(amount)}</button>
       ))}
     </div>
   );
 }
 
 function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
+  const { locale, t } = useI18n();
   const business = props.detail?.business ?? props.selectedBusiness;
   const [stars, setStars] = useState(5);
   const [body, setBody] = useState("");
@@ -1094,79 +1119,79 @@ function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
       });
       const detail = await api<BusinessDetail>(`/api/businesses/${business!.id}`);
       await props.onRefresh();
-      props.onToast("Rating saved");
+      props.onToast(t("ratingSaved"));
       setBody("");
       props.onOpenBusiness(business!.id);
       void detail;
     } catch (err) {
-      props.onToast(err instanceof Error ? err.message : "Could not save rating");
+      props.onToast(err instanceof Error ? err.message : t("couldNotRate"));
     }
   }
 
   return (
     <div className="stack">
       <div className="spread">
-        <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>{business.name}</h2>
-        <button className="tiny" onClick={props.onClose}>Close</button>
+        <h2 className="panel-title">{business.name}</h2>
+        <button className="tiny" onClick={props.onClose}>{t("close")}</button>
       </div>
-      <div className="muted">{business.category} · {business.address}, {business.city}</div>
+      <div className="muted">{categoryLabel(locale, business.category)} · {business.address}, {business.city}</div>
       <div className="stars">
-        {business.reviewCount ? `${business.avgRating.toFixed(1)} ★ · ${business.reviewCount} reviews` : "No ratings yet"}
+        {business.reviewCount ? <span dir="ltr">{business.avgRating.toFixed(1)} ★ · {business.reviewCount} {t("reviewsCount")}</span> : t("noRatings")}
       </div>
       <p>{business.description}</p>
       <div className="row" style={{ flexWrap: "wrap" }}>
-        <button className="primary" onClick={() => props.onStartRequestAtBusiness(business)}>Request Live Media Here</button>
-        <button className="primary" onClick={() => props.onStartRequestAtBusiness(business, "business_review")}>Request Live Review</button>
+        <button className="primary" onClick={() => props.onStartRequestAtBusiness(business)}>{t("requestLiveMedia")}</button>
+        <button className="primary" onClick={() => props.onStartRequestAtBusiness(business, "business_review")}>{t("requestLiveReview")}</button>
       </div>
       {(props.detail?.photos.length ?? 0) > 0 && (
         <div className="stack">
-          <strong>Recent live media</strong>
+          <strong>{t("recentLiveMedia")}</strong>
           {props.detail!.photos.map((photo) => (
             <div key={photo.id} className="card">
               <MediaView request={photo} />
-              <button className="tiny" onClick={() => props.onOpenRequest(photo.id)}>{requestBadge(photo.requestType, photo.bountyCents)}</button>
+              <button className="tiny" onClick={() => props.onOpenRequest(photo.id)}>{localizedBadge(locale, photo.requestType, photo.bountyCents)}</button>
             </div>
           ))}
         </div>
       )}
       {(props.detail?.openRequests.length ?? 0) > 0 && (
         <div className="stack">
-          <strong>Open requests here</strong>
+          <strong>{t("openRequestsHere")}</strong>
           {props.detail!.openRequests.map((item) => (
-            <button key={item.id} className="card" style={{ width: "100%", textAlign: "left", color: "inherit" }} onClick={() => props.onOpenRequest(item.id)}>
-              {item.prompt} · {requestBadge(item.requestType, item.bountyCents)}
+            <button key={item.id} className="card" style={{ width: "100%", textAlign: "start", color: "inherit" }} onClick={() => props.onOpenRequest(item.id)}>
+              {item.prompt} · {localizedBadge(locale, item.requestType, item.bountyCents)}
             </button>
           ))}
         </div>
       )}
       <div className="card">
-        <strong>Rate this place</strong>
-        <div className="row" style={{ margin: "8px 0" }}>
+        <strong>{t("ratePlace")}</strong>
+        <div className="row star-row" style={{ margin: "8px 0" }} dir="ltr">
           {[1, 2, 3, 4, 5].map((value) => (
             <button key={value} className={`chip ${stars === value ? "active" : ""}`} onClick={() => setStars(value)}>{value} ★</button>
           ))}
         </div>
-        <textarea className="area" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Optional short review" />
-        <button className="primary" style={{ marginTop: 8 }} onClick={rate}>Save rating</button>
+        <textarea className="area" value={body} onChange={(e) => setBody(e.target.value)} placeholder={t("optionalReview")} />
+        <button className="primary" style={{ marginTop: 8 }} onClick={rate}>{t("saveRating")}</button>
       </div>
       <div className="stack">
         {(props.detail?.reviews ?? []).map((review) => (
           <div key={review.id} className="card">
             <div className="spread">
               <strong>{review.displayName}</strong>
-              <span className="stars">{review.stars} ★</span>
+              <span className="stars" dir="ltr">{review.stars} ★</span>
             </div>
-            {review.liveVerified && <div className="live-badge">Live Verified Review</div>}
+            {review.liveVerified && <div className="live-badge">{t("liveVerified")}</div>}
             {review.body && <div>{review.body}</div>}
             {review.mediaUrl && review.mediaKind === "video" && (
               <video className="media-compact" src={review.mediaUrl} controls playsInline preload="metadata" />
             )}
             {review.mediaUrl && review.mediaKind !== "video" && (
-              <img className="media-compact" src={review.mediaUrl} alt={`Live review photo from ${review.displayName}`} />
+              <img className="media-compact" src={review.mediaUrl} alt={`${t("reviewPhotoFrom")} ${review.displayName}`} />
             )}
             <div className="muted">
-              {review.liveVerified ? `${review.locationMode === "gps" ? "GPS Verified" : "Demo Location"} · ` : ""}
-              {timeAgo(review.createdAt)}
+              {review.liveVerified ? `${review.locationMode === "gps" ? t("gpsVerified") : t("demoLocation")} · ` : ""}
+              {timeAgoLabel(locale, review.createdAt)}
             </div>
           </div>
         ))}
@@ -1176,6 +1201,7 @@ function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
 }
 
 function WalletView(props: Parameters<typeof Panel>[0]) {
+  const { locale, t } = useI18n();
   const [name, setName] = useState(props.me?.displayName ?? "");
   useEffect(() => setName(props.me?.displayName ?? ""), [props.me?.displayName]);
 
@@ -1187,9 +1213,9 @@ function WalletView(props: Parameters<typeof Panel>[0]) {
         body: JSON.stringify({ displayName: name }),
       });
       props.onMe(data.me);
-      props.onToast("Display name updated");
+      props.onToast(t("nameUpdated"));
     } catch (err) {
-      props.onToast(err instanceof Error ? err.message : "Could not update name");
+      props.onToast(err instanceof Error ? err.message : t("couldNotName"));
     }
   }
 
@@ -1198,34 +1224,36 @@ function WalletView(props: Parameters<typeof Panel>[0]) {
       const data = await api<{ me: UserPublic }>("/api/session/topup", { method: "POST" });
       props.onMe(data.me);
       await props.onRefresh();
-      props.onToast("+$50 demo credits added");
+      props.onToast(t("creditsAdded"));
     } catch (err) {
-      props.onToast(err instanceof Error ? err.message : "Could not top up");
+      props.onToast(err instanceof Error ? err.message : t("couldNotTopUp"));
     }
   }
 
   return (
     <div className="stack">
-      <h2 style={{ margin: 0, fontFamily: "var(--font-fraunces), serif" }}>Demo Wallet</h2>
+      <h2 className="panel-title">{t("walletTitle")}</h2>
       <div className="card">
-        <div className="demo-pill">Demo Mode · not real money</div>
-        <div style={{ fontSize: 36, fontFamily: "var(--font-fraunces), serif", margin: "8px 0" }}>
+        <div className="demo-pill">{t("notRealMoney")}</div>
+        <div className="muted">{t("demoBalance")}</div>
+        <div style={{ fontSize: 36, fontFamily: "var(--font-fraunces), serif", margin: "8px 0" }} dir="ltr">
           {props.me ? money(props.me.walletCents, true) : "…"}
         </div>
-        <button className="primary" onClick={topup}>+$50 Demo Credits</button>
+        <button className="primary" onClick={topup}>{t("topUp")}</button>
       </div>
       <div className="card">
-        <div className="muted">Display name</div>
+        <div className="muted">{t("displayName")}</div>
         <div className="row" style={{ marginTop: 8 }}>
           <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
-          <button className="ghost" onClick={saveName}>Save</button>
+          <button className="ghost" onClick={saveName}>{t("save")}</button>
         </div>
       </div>
       <div className="stack">
+        {props.ledger.length === 0 && <p className="muted">{t("noLedger")}</p>}
         {props.ledger.map((entry) => (
           <div key={entry.id} className="spread card">
-            <span>{entry.kind.replace("_", " ")}</span>
-            <strong>{entry.amountCents > 0 ? "+" : ""}{money(entry.amountCents, true)}</strong>
+            <span>{ledgerLabel(locale, entry.kind)}</span>
+            <strong dir="ltr">{entry.amountCents > 0 ? "+" : ""}{money(entry.amountCents, true)}</strong>
           </div>
         ))}
       </div>
