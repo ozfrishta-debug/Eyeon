@@ -99,6 +99,11 @@ export default function EyeOnApp() {
   const [cityGuess, setCityGuess] = useState("");
   const [pinMode, setPinMode] = useState<"request" | "business">("request");
   const [pinDropActive, setPinDropActive] = useState(false);
+  const [requestPicker, setRequestPicker] = useState(false);
+  const [pickerPin, setPickerPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [pickerLabel, setPickerLabel] = useState("");
+  const [pickerCity, setPickerCity] = useState("");
+  const [pickerLooking, setPickerLooking] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [sheetCollapsed, setSheetCollapsed] = useState(true);
   const [requestFilter, setRequestFilter] = useState<"open" | "fulfilled">("open");
@@ -157,6 +162,15 @@ export default function EyeOnApp() {
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
     );
   }
+
+  useEffect(() => {
+    if (!requestPicker) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancelRequestPicker();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [requestPicker]);
 
   const applyBootstrap = useCallback((data: Bootstrap) => {
     setMe(data.me);
@@ -495,6 +509,10 @@ export default function EyeOnApp() {
   }
 
   function startPinDrop(mode: "request" | "business") {
+    if (mode === "request") {
+      startRequestPicker();
+      return;
+    }
     setPinMode(mode);
     setPinDropActive(true);
     setFabOpen(false);
@@ -508,8 +526,109 @@ export default function EyeOnApp() {
     setDraftPin(null);
   }
 
+  function mapCenter() {
+    if (!viewport) return { lat: 22, lng: 12 };
+    const lngSpan = viewport.east >= viewport.west ? viewport.east - viewport.west : viewport.east + 360 - viewport.west;
+    return {
+      lat: (viewport.south + viewport.north) / 2,
+      lng: viewport.west + lngSpan / 2 > 180 ? viewport.west + lngSpan / 2 - 360 : viewport.west + lngSpan / 2,
+    };
+  }
+
+  function lookupPickerPlace(lat: number, lng: number, knownName?: string) {
+    const lookup = ++placeLookup.current;
+    if (knownName) {
+      setPickerLabel(knownName);
+      setPickerCity(knownName.split(",").slice(-1)[0]?.trim() || "");
+      setPickerLooking(false);
+      return;
+    }
+    setPickerLooking(true);
+    setPickerLabel(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+    void api<{ label: string; city: string }>(`/api/geocode?lat=${lat}&lng=${lng}&lang=${locale}`)
+      .then((data) => {
+        if (lookup !== placeLookup.current) return;
+        setPickerLabel(data.label || `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+        setPickerCity(data.city || "");
+      })
+      .catch(() => {
+        if (lookup !== placeLookup.current) return;
+        setPickerLabel(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+        setPickerCity("");
+      })
+      .finally(() => {
+        if (lookup === placeLookup.current) setPickerLooking(false);
+      });
+  }
+
+  function moveRequestPicker(lat: number, lng: number, placeName?: string) {
+    setPickerPin({ lat, lng });
+    lookupPickerPlace(lat, lng, placeName);
+  }
+
+  function startRequestPicker(at?: { lat: number; lng: number; label?: string }) {
+    const start = at
+      ?? (searchPin ? { lat: searchPin.lat, lng: searchPin.lng, label: searchPin.label } : null)
+      ?? (selectedBusiness ? { lat: selectedBusiness.lat, lng: selectedBusiness.lng, label: `${selectedBusiness.name}, ${selectedBusiness.city}` } : null)
+      ?? mapCenter();
+    setRequestPicker(true);
+    setPinDropActive(false);
+    setPinMode("request");
+    setFabOpen(false);
+    setSheetCollapsed(true);
+    setTab("map");
+    setSheet({ kind: "none" });
+    setPickerPin({ lat: start.lat, lng: start.lng });
+    lookupPickerPlace(start.lat, start.lng, "label" in start ? start.label : undefined);
+  }
+
+  function cancelRequestPicker() {
+    placeLookup.current += 1;
+    setRequestPicker(false);
+    setPickerPin(null);
+    setPickerLabel("");
+    setPickerCity("");
+    setPickerLooking(false);
+    setFabOpen(false);
+  }
+
+  async function confirmRequestPicker() {
+    if (!pickerPin) return;
+    const point = pickerPin;
+    let label = pickerLabel;
+    let city = pickerCity;
+    if (pickerLooking || !label) {
+      try {
+        const data = await api<{ label: string; city: string }>(`/api/geocode?lat=${point.lat}&lng=${point.lng}&lang=${locale}`);
+        label = data.label || label;
+        city = data.city || city;
+      } catch {
+        label = label || `${point.lat.toFixed(4)}, ${point.lng.toFixed(4)}`;
+      }
+    }
+    placeLookup.current += 1;
+    setDraftPin({ lat: point.lat, lng: point.lng });
+    setPlaceName(label || `${point.lat.toFixed(4)}, ${point.lng.toFixed(4)}`);
+    setCityGuess(city);
+    setCreateIntent(null);
+    setRequestPicker(false);
+    setPickerPin(null);
+    setPickerLooking(false);
+    setSheet({ kind: "create-request" });
+    setSheetCollapsed(false);
+    setFlyTo({ lat: point.lat, lng: point.lng, zoom: 16 });
+  }
+
   function handleMapClick(lat: number, lng: number) {
+    if (requestPicker) {
+      moveRequestPicker(lat, lng);
+      return;
+    }
     if (window.innerWidth < 960 && !pinDropActive) return;
+    if (pinMode === "request") {
+      startRequestPicker({ lat, lng });
+      return;
+    }
     void dropPin(lat, lng);
   }
 
@@ -638,7 +757,7 @@ export default function EyeOnApp() {
   );
 
   return (
-    <div className={`app-shell ${pinDropActive ? "is-pinning" : ""} ${sheetOpen ? "sheet-open" : ""}`}>
+    <div className={`app-shell ${pinDropActive || requestPicker ? "is-pinning" : ""} ${sheetOpen ? "sheet-open" : ""}`}>
       <WorldMap
         requests={requests}
         businesses={mapBusinesses}
@@ -649,10 +768,13 @@ export default function EyeOnApp() {
         searchPin={searchPin}
         userLocation={userLocation}
         locating={locating}
+        pickerActive={requestPicker}
+        pickerPin={pickerPin}
         flyTo={flyTo}
         locale={locale}
         onLocate={locateMe}
         onMapClick={handleMapClick}
+        onPickerMove={moveRequestPicker}
         onSelectRequest={openRequest}
         onSelectBusiness={openBusiness}
         onViewport={setViewport}
@@ -768,7 +890,7 @@ export default function EyeOnApp() {
       </div>
 
       <div className="mode-row">
-        <button className={`chip ${pinMode === "request" ? "active" : ""}`} onClick={() => setPinMode("request")}>
+        <button className={`chip ${pinMode === "request" ? "active" : ""}`} onClick={() => startRequestPicker()}>
           {t("tapMapRequest")}
         </button>
         <button className={`chip ${pinMode === "business" ? "active" : ""}`} onClick={() => setPinMode("business")}>
@@ -804,7 +926,18 @@ export default function EyeOnApp() {
         </div>
       )}
 
-      {searchPin && !pinDropActive && sheet.kind !== "create-request" && (
+      {requestPicker && pickerPin && (
+        <div className="pin-picker" role="dialog" aria-label={t("pinPickerHint")}>
+          <div className="pin-picker-copy">
+            <strong>{t("pinPickerHint")}</strong>
+            <span>{pickerLooking ? t("lookingUpPlace") : pickerLabel}</span>
+          </div>
+          <button className="ghost" type="button" onClick={cancelRequestPicker}>{t("cancelPin")}</button>
+          <button className="primary" type="button" onClick={confirmRequestPicker}>{t("confirmLocation")}</button>
+        </div>
+      )}
+
+      {searchPin && !pinDropActive && !requestPicker && sheet.kind !== "create-request" && (
         <div className="search-banner" role="status">
           <span>{searchPin.label}</span>
           <button className="primary" type="button" onClick={requestAtSearchPin}>{t("requestHere")}</button>
@@ -829,7 +962,7 @@ export default function EyeOnApp() {
           <div className="demo-pill">{t("demoWallet")} {me ? money(me.walletCents, true) : ""}</div>
         </div>
         <div className="desktop-actions">
-          <button className="primary" onClick={() => setPinMode("request")}>{t("requestMedia")}</button>
+          <button className="primary" onClick={() => startRequestPicker()}>{t("requestMedia")}</button>
           <button className="ghost" onClick={() => { setPinMode("business"); setSheet({ kind: "list" }); setTab("businesses"); }}>
             {t("businesses")}
           </button>
@@ -885,6 +1018,8 @@ export default function EyeOnApp() {
             onClick={() => {
               setFabOpen(false);
               setPinDropActive(false);
+              setRequestPicker(false);
+              setPickerPin(null);
               setTab(id);
               if (id === "map") {
                 setSheetCollapsed(true);

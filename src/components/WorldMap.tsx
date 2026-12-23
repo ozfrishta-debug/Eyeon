@@ -46,10 +46,13 @@ type Props = {
   searchPin: { lat: number; lng: number } | null;
   userLocation: { lat: number; lng: number; accuracy: number } | null;
   locating: boolean;
+  pickerActive: boolean;
+  pickerPin: { lat: number; lng: number } | null;
   flyTo: { lat: number; lng: number; zoom?: number } | null;
   locale: Locale;
   onLocate: () => void;
   onMapClick: (lat: number, lng: number) => void;
+  onPickerMove: (lat: number, lng: number, placeName?: string) => void;
   onSelectRequest: (id: string) => void;
   onSelectBusiness: (id: string) => void;
   onViewport?: (viewport: MapViewport) => void;
@@ -65,10 +68,13 @@ export default function WorldMap({
   searchPin,
   userLocation,
   locating,
+  pickerActive,
+  pickerPin,
   flyTo,
   locale,
   onLocate,
   onMapClick,
+  onPickerMove,
   onSelectRequest,
   onSelectBusiness,
   onViewport,
@@ -80,7 +86,10 @@ export default function WorldMap({
   const streetRef = useRef<import("leaflet").LayerGroup | null>(null);
   const satelliteRef = useRef<import("leaflet").LayerGroup | null>(null);
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
+  const pickerMarkerRef = useRef<import("leaflet").Marker | null>(null);
   const clickRef = useRef(onMapClick);
+  const pickerActiveRef = useRef(pickerActive);
+  const pickerMoveRef = useRef(onPickerMove);
   const viewportRef = useRef(onViewport);
   const localeRef = useRef(locale);
   const [ready, setReady] = useState(false);
@@ -89,6 +98,8 @@ export default function WorldMap({
   const [mapStyle, setMapStyle] = useState<MapStyle>(readMapStyle);
   const mapStyleRef = useRef(mapStyle);
   clickRef.current = onMapClick;
+  pickerActiveRef.current = pickerActive;
+  pickerMoveRef.current = onPickerMove;
   viewportRef.current = onViewport;
   localeRef.current = locale;
   mapStyleRef.current = mapStyle;
@@ -270,6 +281,10 @@ export default function WorldMap({
         const marker = L.marker([business.lat, business.lng], { icon, zIndexOffset: selected ? 650 : 250 });
         marker.on("click", (event) => {
           L.DomEvent.stopPropagation(event);
+          if (pickerActiveRef.current) {
+            pickerMoveRef.current(business.lat, business.lng, `${business.name}, ${business.city}`);
+            return;
+          }
           onSelectBusiness(business.id);
         });
         marker.addTo(layer);
@@ -329,6 +344,48 @@ export default function WorldMap({
     mapZoom,
     mobileMap,
   ]);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!L || !map || !ready) return;
+    if (!pickerActive || !pickerPin) {
+      pickerMarkerRef.current?.remove();
+      pickerMarkerRef.current = null;
+      return;
+    }
+    if (!pickerMarkerRef.current) {
+      const icon = L.divIcon({
+        className: "pin-wrap",
+        html: `<div class="picker-pin"></div>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 30],
+      });
+      const marker = L.marker([pickerPin.lat, pickerPin.lng], {
+        icon,
+        draggable: true,
+        zIndexOffset: 900,
+        autoPan: true,
+      }).addTo(map);
+      marker.on("dragend", () => {
+        const point = marker.getLatLng();
+        pickerMoveRef.current(point.lat, point.lng);
+      });
+      pickerMarkerRef.current = marker;
+      return;
+    }
+    const current = pickerMarkerRef.current.getLatLng();
+    if (Math.abs(current.lat - pickerPin.lat) > 1e-7 || Math.abs(current.lng - pickerPin.lng) > 1e-7) {
+      pickerMarkerRef.current.setLatLng([pickerPin.lat, pickerPin.lng]);
+    }
+  }, [pickerActive, pickerPin, ready]);
+
+  useEffect(() => {
+    return () => {
+      pickerMarkerRef.current?.remove();
+      pickerMarkerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     zoomRef.current?.setPosition(locale === "he" ? "bottomright" : "bottomleft");
