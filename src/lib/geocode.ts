@@ -14,7 +14,7 @@ type CacheEntry = { at: number; ttl: number; hits: GeocodeHit[] };
 
 const cache = new Map<string, CacheEntry>();
 const USER_AGENT = "SpotPeek/1.0 (https://eyeon.apps.grok.bot)";
-let nominatimBusy = false;
+let nominatimChain = Promise.resolve();
 let lastNominatimAt = 0;
 const CITY_TYPES = new Set([
   "city",
@@ -25,6 +25,7 @@ const CITY_TYPES = new Set([
   "state",
   "country",
   "administrative",
+  "district",
   "suburb",
   "hamlet",
   "locality",
@@ -69,25 +70,33 @@ export async function reversePlace(lat: number, lng: number, lang: GeocodeLang):
   return { label: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, city: "" };
 }
 
-function takeNominatimSlot() {
-  if (nominatimBusy || Date.now() - lastNominatimAt < 1000) return false;
-  nominatimBusy = true;
+function enqueueNominatim<T>(task: () => Promise<T>): Promise<T> {
+  const run = nominatimChain.then(task, task);
+  nominatimChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+async function waitForNominatimSlot() {
+  const wait = 1100 - (Date.now() - lastNominatimAt);
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   lastNominatimAt = Date.now();
-  return true;
 }
 
 async function nominatimSearch(query: string, lang: GeocodeLang): Promise<GeocodeHit[]> {
-  if (!takeNominatimSlot()) return [];
-  const url =
-    "https://nominatim.openstreetmap.org/search?" +
-    new URLSearchParams({
-      format: "jsonv2",
-      addressdetails: "1",
-      limit: "6",
-      "accept-language": lang,
-      q: query,
-    });
-  try {
+  return enqueueNominatim(async () => {
+    await waitForNominatimSlot();
+    const url =
+      "https://nominatim.openstreetmap.org/search?" +
+      new URLSearchParams({
+        format: "jsonv2",
+        addressdetails: "1",
+        limit: "6",
+        "accept-language": lang,
+        q: query,
+      });
     const data = await fetchJson(url, lang, 7000);
     if (!Array.isArray(data)) return [];
     return dedupe(
@@ -95,24 +104,22 @@ async function nominatimSearch(query: string, lang: GeocodeLang): Promise<Geocod
         .map((item) => nominatimHit(item))
         .filter((item): item is GeocodeHit => item != null),
     );
-  } finally {
-    nominatimBusy = false;
-  }
+  });
 }
 
 async function nominatimReverse(lat: number, lng: number, lang: GeocodeLang) {
-  if (!takeNominatimSlot()) return null;
-  const url =
-    "https://nominatim.openstreetmap.org/reverse?" +
-    new URLSearchParams({
-      format: "jsonv2",
-      addressdetails: "1",
-      namedetails: "1",
-      "accept-language": lang,
-      lat: String(lat),
-      lon: String(lng),
-    });
-  try {
+  return enqueueNominatim(async () => {
+    await waitForNominatimSlot();
+    const url =
+      "https://nominatim.openstreetmap.org/reverse?" +
+      new URLSearchParams({
+        format: "jsonv2",
+        addressdetails: "1",
+        namedetails: "1",
+        "accept-language": lang,
+        lat: String(lat),
+        lon: String(lng),
+      });
     const data = await fetchJson(url, lang, 7000);
     if (!data || typeof data !== "object") return null;
     const hit = nominatimHit({ ...(data as Record<string, unknown>), lat: String(lat), lon: String(lng) });
@@ -120,9 +127,7 @@ async function nominatimReverse(lat: number, lng: number, lang: GeocodeLang) {
     const address = ((data as { address?: Record<string, string> }).address ?? {}) as Record<string, string>;
     const city = address.city || address.town || address.village || address.municipality || address.suburb || "";
     return { label: hit.label, city };
-  } finally {
-    nominatimBusy = false;
-  }
+  });
 }
 
 async function photonSearch(query: string, lang: GeocodeLang): Promise<GeocodeHit[]> {
@@ -240,7 +245,7 @@ function photonHit(value: unknown): GeocodeHit | null {
   const parts = [props.name, street && street !== props.name ? street : "", props.city || props.town || props.village, props.country].filter(Boolean);
   const label = clip(parts.join(", "), 2, 90);
   if (!label) return null;
-  const kind = placeKind(props.type || props.osm_value || "");
+  const kind = placeKind(props.osm_value || props.type || "");
   return { label, lat, lng, zoom: kind === "city" ? 13 : 16, kind };
 }
 
