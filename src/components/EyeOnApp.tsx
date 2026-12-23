@@ -277,10 +277,14 @@ export default function EyeOnApp() {
     }
     api<BusinessDetail>(`/api/businesses/${sheet.id}`)
       .then((data) => {
-        setDetail(data);
-        setHotelCatalog((current) => current.map((hotel) => (hotel.id === data.business.id ? { ...hotel, ...data.business } : hotel)));
-        setRestaurantCatalog((current) => current.map((restaurant) => (restaurant.id === data.business.id ? { ...restaurant, ...data.business } : restaurant)));
-        setRestaurantDirectory((current) => current.map((restaurant) => (restaurant.id === data.business.id ? { ...restaurant, ...data.business } : restaurant)));
+        const localized = catalogRef.current.find((item) => item.id === data.business.id) ?? local;
+        const business = localized
+          ? { ...data.business, name: localized.name, city: localized.city, address: localized.address, description: localized.description }
+          : data.business;
+        setDetail({ ...data, business });
+        setHotelCatalog((current) => current.map((hotel) => (hotel.id === business.id ? { ...hotel, ...business, name: hotel.name, city: hotel.city, address: hotel.address, description: hotel.description } : hotel)));
+        setRestaurantCatalog((current) => current.map((restaurant) => (restaurant.id === business.id ? { ...restaurant, ...business, name: restaurant.name, city: restaurant.city, address: restaurant.address, description: restaurant.description } : restaurant)));
+        setRestaurantDirectory((current) => current.map((restaurant) => (restaurant.id === business.id ? { ...restaurant, ...business, name: restaurant.name, city: restaurant.city, address: restaurant.address, description: restaurant.description } : restaurant)));
       })
       .catch((err: Error) => {
         if (!local) showToast(err.message);
