@@ -758,7 +758,7 @@ video.photo-hero {
     font-size: 13px;
   }
   .hotel-hint {
-    top: calc(154px + env(safe-area-inset-top));
+    top: calc(198px + env(safe-area-inset-top));
     max-width: calc(100% - 24px);
     border-radius: 16px;
     white-space: normal;
