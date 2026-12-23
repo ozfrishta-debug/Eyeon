@@ -66,7 +66,9 @@ export default function EyeOnApp() {
   const [placeName, setPlaceName] = useState("");
   const [cityGuess, setCityGuess] = useState("");
   const [pinMode, setPinMode] = useState<"request" | "business">("request");
-  const [sheetCollapsed, setSheetCollapsed] = useState(false);
+  const [pinDropActive, setPinDropActive] = useState(false);
+  const [fabOpen, setFabOpen] = useState(false);
+  const [sheetCollapsed, setSheetCollapsed] = useState(true);
   const [requestFilter, setRequestFilter] = useState<"open" | "fulfilled">("open");
   const [requestSort, setRequestSort] = useState<"newest" | "bounty">("newest");
   const [typeFilter, setTypeFilter] = useState<"all" | RequestType>("all");
@@ -180,8 +182,29 @@ export default function EyeOnApp() {
     }
   }
 
+  function startPinDrop(mode: "request" | "business") {
+    setPinMode(mode);
+    setPinDropActive(true);
+    setFabOpen(false);
+    setSheetCollapsed(true);
+    setTab("map");
+  }
+
+  function cancelPinDrop() {
+    setPinDropActive(false);
+    setFabOpen(false);
+    setDraftPin(null);
+  }
+
+  function handleMapClick(lat: number, lng: number) {
+    if (window.innerWidth < 960 && !pinDropActive) return;
+    void dropPin(lat, lng);
+  }
+
   async function dropPin(lat: number, lng: number) {
     const lookup = ++placeLookup.current;
+    setPinDropActive(false);
+    setFabOpen(false);
     setDraftPin({ lat, lng });
     setFlyTo({ lat, lng, zoom: 14 });
     setSheetCollapsed(false);
@@ -213,6 +236,8 @@ export default function EyeOnApp() {
     setTab("map");
     if (item) setFlyTo({ lat: item.lat, lng: item.lng, zoom: 14 });
   }
+
+  const sheetOpen = (tab !== "map" || sheet.kind !== "none") && !sheetCollapsed;
 
   const panel = (
     <Panel
@@ -279,7 +304,7 @@ export default function EyeOnApp() {
   );
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${pinDropActive ? "is-pinning" : ""} ${sheetOpen ? "sheet-open" : ""}`}>
       <WorldMap
         requests={requests}
         businesses={mapBusinesses}
@@ -289,7 +314,7 @@ export default function EyeOnApp() {
         draftPin={draftPin}
         flyTo={flyTo}
         locale={locale}
-        onMapClick={dropPin}
+        onMapClick={handleMapClick}
         onSelectRequest={openRequest}
         onSelectBusiness={openBusiness}
       />
@@ -311,11 +336,18 @@ export default function EyeOnApp() {
           aria-label={t("language")}
           onClick={() => setLocale(locale === "he" ? "en" : "he")}
         >
-          <span className={locale === "he" ? "active" : ""}>עברית</span>
+          <span className={`lang-full ${locale === "he" ? "active" : ""}`}>עברית</span>
+          <span className={`lang-short ${locale === "he" ? "active" : ""}`}>עב</span>
           <span aria-hidden="true">/</span>
           <span className={locale === "en" ? "active" : ""}>EN</span>
         </button>
-        <button className="wallet-chip" dir="ltr" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>
+        <button className="wallet-chip" dir="ltr" onClick={() => {
+          setFabOpen(false);
+          setPinDropActive(false);
+          setTab("wallet");
+          setSheet({ kind: "wallet" });
+          setSheetCollapsed(false);
+        }}>
           {me ? money(me.walletCents, true) : "…"}
         </button>
       </header>
@@ -370,6 +402,30 @@ export default function EyeOnApp() {
         </button>
       </div>
 
+      <div className="mobile-filter-row">
+        <button className={`chip ${filter === "all" && bizCategory === "All" ? "active" : ""}`} onClick={() => { setFilter("all"); setBizCategory("All"); }}>
+          {t("all")}
+        </button>
+        <button className={`chip ${filter === "requests" ? "active" : ""}`} onClick={() => setFilter("requests")}>
+          {t("requests")}
+        </button>
+        <button className={`chip ${filter === "businesses" && bizCategory === "All" ? "active" : ""}`} onClick={() => { setFilter("businesses"); setBizCategory("All"); }}>
+          {t("businesses")}
+        </button>
+        {CATEGORIES.map((item) => (
+          <button key={item} className={`chip ${bizCategory === item ? "active" : ""}`} onClick={() => chooseCategory(item)}>
+            {categoryLabel(locale, item)}
+          </button>
+        ))}
+      </div>
+
+      {pinDropActive && (
+        <div className="pin-banner" role="status">
+          <span>{pinMode === "business" ? t("pinHintBusiness") : t("pinHintRequest")}</span>
+          <button type="button" aria-label={t("cancelPin")} onClick={cancelPinDrop}>×</button>
+        </div>
+      )}
+
       <aside className="sidebar">
         <div className="spread">
           <div>
@@ -398,7 +454,7 @@ export default function EyeOnApp() {
         {panel}
       </aside>
 
-      {(tab !== "map" || sheet.kind !== "none") && !sheetCollapsed && (
+      {sheetOpen && (
         <section className="sheet" key={`${tab}-${sheet.kind}-${"id" in sheet ? sheet.id : ""}`}>
           <div className="sheet-toolbar">
             <button className="sheet-handle" aria-label={t("hidePanel")} onClick={() => setSheetCollapsed(true)} />
@@ -408,16 +464,18 @@ export default function EyeOnApp() {
         </section>
       )}
 
-      {sheetCollapsed && (
-        <button className="sheet-peek" onClick={() => setSheetCollapsed(false)}>
-          {tab === "businesses" ? t("showPlaces") : tab === "wallet" ? t("showWallet") : t("showRequests")}
-        </button>
-      )}
-
-      {sheetCollapsed || sheet.kind === "none" ? (
-        <button className="fab" onClick={() => showToast(t("dropPinHint"))}>
-          {t("dropPin")}
-        </button>
+      {(sheetCollapsed || sheet.kind === "none") && !pinDropActive ? (
+        <div className="fab-wrap">
+          {fabOpen && (
+            <div className="fab-menu">
+              <button type="button" onClick={() => startPinDrop("request")}>{t("fabRequest")}</button>
+              <button type="button" onClick={() => startPinDrop("business")}>{t("fabAddBusiness")}</button>
+            </div>
+          )}
+          <button className="fab" type="button" aria-label={t("dropPin")} aria-expanded={fabOpen} onClick={() => setFabOpen((open) => !open)}>
+            {fabOpen ? "×" : "+"}
+          </button>
+        </div>
       ) : null}
 
       <nav className="bottom-nav">
@@ -425,18 +483,39 @@ export default function EyeOnApp() {
           ["map", t("map")],
           ["requests", t("requests")],
           ["businesses", t("places")],
-          ["wallet", t("wallet")],
+          ["wallet", t("walletNav")],
         ] as Array<[Tab, string]>).map(([id, label]) => (
           <button
             key={id}
             className={tab === id ? "active" : ""}
             onClick={() => {
+              setFabOpen(false);
+              setPinDropActive(false);
               setTab(id);
+              if (id === "map") {
+                setSheetCollapsed(true);
+                setSheet({ kind: "none" });
+                return;
+              }
               setSheetCollapsed(false);
               setSheet(id === "wallet" ? { kind: "wallet" } : { kind: "list" });
             }}
           >
-            {label}
+            <span className="nav-icon" aria-hidden="true">
+              {id === "map" && (
+                <svg viewBox="0 0 24 24"><path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>
+              )}
+              {id === "requests" && (
+                <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="2" /><circle cx="12" cy="12.5" r="3.2" /><path d="M9 6.2 10.2 4h3.6L15 6.2" /></svg>
+              )}
+              {id === "businesses" && (
+                <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20H4Z" /><path d="M10 20v-6h4v6" /></svg>
+              )}
+              {id === "wallet" && (
+                <svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="12" rx="2.2" /><path d="M3.5 10h17" /><circle cx="16.2" cy="14.2" r="1.1" /></svg>
+              )}
+            </span>
+            <span>{label}</span>
           </button>
         ))}
       </nav>

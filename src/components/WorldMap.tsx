@@ -65,6 +65,8 @@ export default function WorldMap({
   const clickRef = useRef(onMapClick);
   const localeRef = useRef(locale);
   const [ready, setReady] = useState(false);
+  const [mapZoom, setMapZoom] = useState(2.4);
+  const [mobileMap, setMobileMap] = useState(false);
   const [mapStyle, setMapStyle] = useState<MapStyle>(readMapStyle);
   const mapStyleRef = useRef(mapStyle);
   clickRef.current = onMapClick;
@@ -135,8 +137,10 @@ export default function WorldMap({
       satelliteRef.current = satellite;
       (mapStyleRef.current === "satellite" ? satellite : street).addTo(map);
       map.on("click", (event) => clickRef.current(event.latlng.lat, event.latlng.lng));
+      map.on("zoomend", () => setMapZoom(map.getZoom()));
       layerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
+      setMapZoom(map.getZoom());
       setReady(true);
       setTimeout(() => map.invalidateSize(), 80);
       requestAnimationFrame(() => map.invalidateSize());
@@ -154,19 +158,22 @@ export default function WorldMap({
     if (!L || !layer) return;
     layer.clearLayers();
 
+    const compact = mobileMap && mapZoom < 7;
+
     if (filter !== "businesses") {
       for (const request of requests) {
         if (request.status === "expired") continue;
         const selected = request.id === selectedRequestId;
         if (request.status === "fulfilled" && request.photoUrl) {
           const poster = request.mediaKind === "video" ? request.posterUrl ?? "" : request.photoUrl;
+          const size = compact && !selected ? 28 : 46;
           const icon = L.divIcon({
             className: "pin-wrap",
-            html: `<button class="photo-pin ${selected ? "is-selected" : ""}" type="button">${
+            html: `<button class="photo-pin ${compact && !selected ? "is-compact" : ""} ${selected ? "is-selected" : ""}" type="button">${
               poster ? `<img src="${poster}" alt="" />` : `<span class="video-pin-label">${t(locale, "videoPin")}</span>`
             }</button>`,
-            iconSize: [46, 46],
-            iconAnchor: [23, 23],
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
           });
           const marker = L.marker([request.lat, request.lng], { icon, zIndexOffset: selected ? 600 : 200 });
           marker.on("click", (event) => {
@@ -175,11 +182,15 @@ export default function WorldMap({
           });
           marker.addTo(layer);
         } else if (request.status === "open") {
+          const compactPin = compact && !selected;
+          const price = request.bountyCents > 0 ? `$${Math.round(request.bountyCents / 100)}` : "•";
           const icon = L.divIcon({
             className: "pin-wrap",
-            html: `<button class="bounty-pin ${selected ? "is-selected" : ""}" type="button" dir="${locale === "he" ? "rtl" : "ltr"}"><span>${localizedBadge(locale, request.requestType, request.bountyCents)}</span></button>`,
-            iconSize: [locale === "he" ? 132 : 108, 30],
-            iconAnchor: [locale === "he" ? 66 : 54, 30],
+            html: compactPin
+              ? `<button class="bounty-pin is-compact" type="button"><span>${price}</span></button>`
+              : `<button class="bounty-pin ${selected ? "is-selected" : ""}" type="button" dir="${locale === "he" ? "rtl" : "ltr"}"><span>${localizedBadge(locale, request.requestType, request.bountyCents)}</span></button>`,
+            iconSize: compactPin ? [34, 34] : [locale === "he" ? 132 : 108, 30],
+            iconAnchor: compactPin ? [17, 17] : [locale === "he" ? 66 : 54, 30],
           });
           const marker = L.marker([request.lat, request.lng], { icon, zIndexOffset: selected ? 700 : 300 });
           marker.on("click", (event) => {
@@ -195,11 +206,14 @@ export default function WorldMap({
       for (const business of businesses) {
         const selected = business.id === selectedBusinessId;
         const rating = business.reviewCount ? business.avgRating.toFixed(1) : t(locale, "newBusiness");
+        const compactPin = compact && !selected;
         const icon = L.divIcon({
           className: "pin-wrap",
-          html: `<button class="biz-pin ${categoryPinClass(business.category)} ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>${categoryIcon(business.category)} ${rating}</span></button>`,
-          iconSize: [78, 28],
-          iconAnchor: [39, 42],
+          html: compactPin
+            ? `<button class="biz-pin is-compact ${categoryPinClass(business.category)}" type="button" dir="ltr"><span>${categoryIcon(business.category)}</span></button>`
+            : `<button class="biz-pin ${categoryPinClass(business.category)} ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>${categoryIcon(business.category)} ${rating}</span></button>`,
+          iconSize: compactPin ? [30, 30] : [78, 28],
+          iconAnchor: compactPin ? [15, 15] : [39, 42],
         });
         const marker = L.marker([business.lat, business.lng], { icon, zIndexOffset: selected ? 650 : 250 });
         marker.on("click", (event) => {
@@ -230,6 +244,8 @@ export default function WorldMap({
     onSelectBusiness,
     locale,
     ready,
+    mapZoom,
+    mobileMap,
   ]);
 
   useEffect(() => {
@@ -262,7 +278,11 @@ export default function WorldMap({
   }, [flyTo]);
 
   useEffect(() => {
-    const onResize = () => mapRef.current?.invalidateSize();
+    const onResize = () => {
+      setMobileMap(window.innerWidth < 960);
+      mapRef.current?.invalidateSize();
+    };
+    onResize();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
