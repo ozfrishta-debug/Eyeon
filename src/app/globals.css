@@ -326,6 +326,16 @@ html[lang="he"] .bounty-pin.is-compact {
   box-shadow: 0 0 0 8px rgba(62, 207, 191, 0.25);
 }
 
+.search-pin {
+  width: 18px;
+  height: 18px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #ff7a45;
+  border: 3px solid white;
+  box-shadow: 0 8px 16px rgba(16, 20, 28, 0.28);
+}
+
 .app-shell {
   position: relative;
   height: 100dvh;
@@ -457,6 +467,81 @@ html[lang="he"] .demo-pill {
   color: var(--cream);
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
+}
+
+.search-results .search-kind {
+  display: block;
+  margin-bottom: 2px;
+  color: #9ad7e4;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.search-empty {
+  padding: 10px 12px;
+  color: #c9c2b6;
+}
+
+.search-banner {
+  position: absolute;
+  z-index: 1200;
+  top: 118px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, calc(100% - 24px));
+  padding: 8px 8px 8px 14px;
+  border-radius: 18px;
+  background: rgba(16, 20, 28, 0.94);
+  border: 1px solid var(--line);
+  color: var(--cream);
+}
+
+.search-banner span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-banner button {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.search-banner .primary {
+  background: #ff7a45;
+  color: #1a120e;
+  font-weight: 700;
+}
+
+.search-banner .ghost {
+  background: rgba(244, 239, 230, 0.1);
+  color: var(--cream);
+}
+
+.search-box-row {
+  display: flex;
+  gap: 8px;
+}
+
+.search-box-row .search-box {
+  flex: 1;
+}
+
+.search-go {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(16, 20, 28, 0.9);
+  color: var(--cream);
+  padding: 0 14px;
+  cursor: pointer;
 }
 
 .filter-row, .category-row, .mode-row {
@@ -765,6 +850,11 @@ video.photo-hero {
   }
   .search-wrap { top: calc(58px + env(safe-area-inset-top)); left: 10px; right: 10px; }
   .search-box { padding: 9px 12px; border-radius: 14px; min-height: 40px; }
+  .search-go { min-height: 40px; border-radius: 14px; }
+  .search-banner {
+    top: calc(154px + env(safe-area-inset-top));
+    max-width: calc(100% - 20px);
+  }
   .mobile-filter-row {
     position: absolute;
     z-index: 1000;

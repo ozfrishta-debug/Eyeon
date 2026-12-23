@@ -86,7 +86,10 @@ export default function EyeOnApp() {
   const [sheet, setSheet] = useState<Sheet>({ kind: "list" });
   const [toast, setToast] = useState("");
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Array<{ label: string; lat: number; lng: number }>>([]);
+  const [results, setResults] = useState<Array<{ label: string; lat: number; lng: number; zoom: number; kind: "city" | "address" }>>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchMiss, setSearchMiss] = useState(false);
+  const [searchPin, setSearchPin] = useState<{ lat: number; lng: number; label: string; zoom: number } | null>(null);
   const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [draftPin, setDraftPin] = useState<{ lat: number; lng: number } | null>(null);
   const [placeName, setPlaceName] = useState("");
@@ -110,6 +113,7 @@ export default function EyeOnApp() {
   const eventId = useRef(0);
   const toastTimer = useRef(0);
   const placeLookup = useRef(0);
+  const searchLookup = useRef(0);
   const hotelLookup = useRef(0);
   const restaurantLookup = useRef(0);
   const catalogRef = useRef<Business[]>([]);
@@ -171,6 +175,33 @@ export default function EyeOnApp() {
 
   const selectedRequest = sheet.kind === "request" ? requests.find((item) => item.id === sheet.id) ?? null : null;
   const selectedBusiness = sheet.kind === "business" ? catalogBusinesses.find((item) => item.id === sheet.id) ?? null : null;
+  const localHits = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const businessHits = catalogBusinesses
+      .filter((item) => `${item.name} ${item.city} ${item.address}`.toLowerCase().includes(q))
+      .slice(0, 3)
+      .map((item) => ({ kind: "business" as const, id: item.id, label: `${item.name}, ${item.city}` }));
+    const requestHits = requests
+      .filter((item) => item.status !== "expired" && `${item.placeName} ${item.prompt}`.toLowerCase().includes(q))
+      .slice(0, 2)
+      .map((item) => ({ kind: "request" as const, id: item.id, label: item.placeName }));
+    return [...businessHits, ...requestHits];
+  }, [catalogBusinesses, query, requests]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setResults([]);
+      setSearching(false);
+      setSearchMiss(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void searchPlaces(q);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [query, locale]);
 
   useEffect(() => {
     if (sheet.kind !== "business") {
@@ -349,19 +380,60 @@ export default function EyeOnApp() {
   }
 
   async function searchPlaces(value: string) {
-    setQuery(value);
-    if (value.trim().length < 2) {
+    const q = value.trim();
+    if (q.length < 2) {
       setResults([]);
-      return;
+      setSearching(false);
+      setSearchMiss(false);
+      return [];
     }
+    const lookup = ++searchLookup.current;
+    setSearching(true);
+    setSearchMiss(false);
     try {
-      const data = await api<{ results: Array<{ label: string; lat: number; lng: number }> }>(
-        `/api/geocode?q=${encodeURIComponent(value.trim())}`,
+      const data = await api<{ results: Array<{ label: string; lat: number; lng: number; zoom: number; kind: "city" | "address" }> }>(
+        `/api/geocode?q=${encodeURIComponent(q)}&lang=${locale}`,
       );
+      if (lookup !== searchLookup.current) return [];
       setResults(data.results);
+      setSearchMiss(data.results.length === 0);
+      return data.results;
     } catch {
+      if (lookup !== searchLookup.current) return [];
       setResults([]);
+      setSearchMiss(true);
+      return [];
+    } finally {
+      if (lookup === searchLookup.current) setSearching(false);
     }
+  }
+
+  function chooseAddress(hit: { label: string; lat: number; lng: number; zoom: number }) {
+    setResults([]);
+    setSearchMiss(false);
+    setQuery(hit.label.split(",")[0] ?? hit.label);
+    setSearchPin({ lat: hit.lat, lng: hit.lng, label: hit.label, zoom: hit.zoom });
+    setFlyTo({ lat: hit.lat, lng: hit.lng, zoom: hit.zoom });
+    setTab("map");
+    setSheetCollapsed(true);
+  }
+
+  async function submitSearch() {
+    const hits = await searchPlaces(query);
+    if (hits[0]) chooseAddress(hits[0]);
+  }
+
+  function requestAtSearchPin() {
+    if (!searchPin) return;
+    placeLookup.current += 1;
+    setDraftPin({ lat: searchPin.lat, lng: searchPin.lng });
+    setPlaceName(searchPin.label.split(",").slice(0, 3).join(","));
+    setCityGuess(searchPin.label.split(",").slice(-2, -1)[0]?.trim() || "");
+    setPinMode("request");
+    setCreateIntent(null);
+    setSheet({ kind: "create-request" });
+    setSheetCollapsed(false);
+    setFlyTo({ lat: searchPin.lat, lng: searchPin.lng, zoom: searchPin.zoom });
   }
 
   function startPinDrop(mode: "request" | "business") {
@@ -393,7 +465,7 @@ export default function EyeOnApp() {
     setCreateIntent(null);
     setSheet(pinMode === "business" ? { kind: "create-business" } : { kind: "create-request" });
     try {
-      const data = await api<{ label: string; city: string }>(`/api/geocode?lat=${lat}&lng=${lng}`);
+      const data = await api<{ label: string; city: string }>(`/api/geocode?lat=${lat}&lng=${lng}&lang=${locale}`);
       if (lookup !== placeLookup.current) return;
       setPlaceName(data.label.split(",").slice(0, 3).join(","));
       setCityGuess(data.city);
@@ -516,6 +588,7 @@ export default function EyeOnApp() {
         selectedRequestId={selectedRequest?.id ?? null}
         selectedBusinessId={selectedBusiness?.id ?? null}
         draftPin={draftPin}
+        searchPin={searchPin}
         flyTo={flyTo}
         locale={locale}
         onMapClick={handleMapClick}
@@ -558,26 +631,51 @@ export default function EyeOnApp() {
       </header>
 
       <div className="search-wrap">
-        <input
-          className="search-box"
-          value={query}
-          placeholder={t("searchPlace")}
-          onChange={(event) => searchPlaces(event.target.value)}
-        />
-        {results.length > 0 && (
+        <div className="search-box-row">
+          <input
+            className="search-box"
+            value={query}
+            placeholder={t("searchPlace")}
+            enterKeyHint="search"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSearchMiss(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void submitSearch();
+              }
+            }}
+          />
+          <button className="search-go" type="button" onClick={() => void submitSearch()}>
+            {t("searchAction")}
+          </button>
+        </div>
+        {(results.length > 0 || localHits.length > 0 || searching || searchMiss) && query.trim().length >= 2 && (
           <div className="search-results">
-            {results.map((item) => (
+            {localHits.map((item) => (
               <button
-                key={`${item.lat}-${item.lng}-${item.label}`}
+                key={`${item.kind}-${item.id}`}
                 onClick={() => {
                   setResults([]);
-                  setQuery(item.label.split(",")[0] ?? item.label);
-                  dropPin(item.lat, item.lng);
+                  setSearchMiss(false);
+                  if (item.kind === "business") openBusiness(item.id);
+                  else openRequest(item.id);
                 }}
               >
+                <span className="search-kind">{item.kind === "business" ? t("searchBusinessHit") : t("searchRequestHit")}</span>
                 {item.label}
               </button>
             ))}
+            {results.map((item) => (
+              <button key={`${item.lat}-${item.lng}-${item.label}`} onClick={() => chooseAddress(item)}>
+                <span className="search-kind">{t("searchAddress")}</span>
+                {item.label}
+              </button>
+            ))}
+            {searching && results.length === 0 && localHits.length === 0 && <div className="search-empty">{t("searchingPlaces")}</div>}
+            {!searching && searchMiss && localHits.length === 0 && <div className="search-empty">{t("noSearchResults")}</div>}
           </div>
         )}
       </div>
@@ -640,6 +738,14 @@ export default function EyeOnApp() {
         <div className="pin-banner" role="status">
           <span>{pinMode === "business" ? t("pinHintBusiness") : t("pinHintRequest")}</span>
           <button type="button" aria-label={t("cancelPin")} onClick={cancelPinDrop}>×</button>
+        </div>
+      )}
+
+      {searchPin && !pinDropActive && sheet.kind !== "create-request" && (
+        <div className="search-banner" role="status">
+          <span>{searchPin.label}</span>
+          <button className="primary" type="button" onClick={requestAtSearchPin}>{t("requestHere")}</button>
+          <button className="ghost" type="button" onClick={() => setSearchPin(null)}>{t("clearSearchPin")}</button>
         </div>
       )}
 

@@ -43,6 +43,7 @@ type Props = {
   selectedRequestId: string | null;
   selectedBusinessId: string | null;
   draftPin: { lat: number; lng: number } | null;
+  searchPin: { lat: number; lng: number } | null;
   flyTo: { lat: number; lng: number; zoom?: number } | null;
   locale: Locale;
   onMapClick: (lat: number, lng: number) => void;
@@ -58,6 +59,7 @@ export default function WorldMap({
   selectedRequestId,
   selectedBusinessId,
   draftPin,
+  searchPin,
   flyTo,
   locale,
   onMapClick,
@@ -277,6 +279,15 @@ export default function WorldMap({
       });
       L.marker([draftPin.lat, draftPin.lng], { icon, zIndexOffset: 800 }).addTo(layer);
     }
+    if (searchPin) {
+      const icon = L.divIcon({
+        className: "pin-wrap",
+        html: `<div class="search-pin"></div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 22],
+      });
+      L.marker([searchPin.lat, searchPin.lng], { icon, zIndexOffset: 820 }).addTo(layer);
+    }
   }, [
     requests,
     businesses,
@@ -284,6 +295,7 @@ export default function WorldMap({
     selectedRequestId,
     selectedBusinessId,
     draftPin,
+    searchPin,
     onSelectRequest,
     onSelectBusiness,
     locale,
