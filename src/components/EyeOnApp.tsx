@@ -12,7 +12,13 @@ import { haversineKm } from "@/lib/validate";
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
 
 type Tab = "map" | "requests" | "businesses" | "wallet";
-type MapFilter = "all" | "requests" | "businesses";
+type MapFilter = "none" | "all" | "requests" | "businesses";
+type MapChoice =
+  | { kind: "none" }
+  | { kind: "all" }
+  | { kind: "requests" }
+  | { kind: "businesses" }
+  | { kind: "category"; category: string };
 type Sheet =
   | { kind: "none" }
   | { kind: "list" }
@@ -56,7 +62,7 @@ export default function EyeOnApp() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [tab, setTab] = useState<Tab>("map");
-  const [filter, setFilter] = useState<MapFilter>("all");
+  const [mapChoice, setMapChoice] = useState<MapChoice>({ kind: "none" });
   const [sheet, setSheet] = useState<Sheet>({ kind: "list" });
   const [toast, setToast] = useState("");
   const [query, setQuery] = useState("");
@@ -156,14 +162,31 @@ export default function EyeOnApp() {
     });
   }, [businesses, bizQuery, bizCategory]);
 
-  const mapBusinesses = useMemo(
-    () => (bizCategory === "All" ? businesses : businesses.filter((item) => item.category === bizCategory)),
-    [businesses, bizCategory],
-  );
+  const mapFilter: MapFilter =
+    mapChoice.kind === "none" ? "none" : mapChoice.kind === "requests" ? "requests" : mapChoice.kind === "all" ? "all" : "businesses";
+  const mapCategory = mapChoice.kind === "category" ? mapChoice.category : "All";
+
+  const mapBusinesses = useMemo(() => {
+    const scoped = mapCategory === "All" ? businesses : businesses.filter((item) => item.category === mapCategory);
+    if (sheet.kind === "business" && !scoped.some((item) => item.id === sheet.id)) {
+      const selected = businesses.find((item) => item.id === sheet.id);
+      if (selected) return [...scoped, selected];
+    }
+    return scoped;
+  }, [businesses, mapCategory, sheet]);
+
+  function chooseMap(next: MapChoice) {
+    setMapChoice((current) => {
+      if (next.kind === "none") return next;
+      if (current.kind === next.kind && (next.kind !== "category" || (current.kind === "category" && current.category === next.category))) {
+        return { kind: "none" };
+      }
+      return next;
+    });
+  }
 
   function chooseCategory(category: string) {
-    setBizCategory(category);
-    if (category !== "All") setFilter("businesses");
+    chooseMap({ kind: "category", category });
   }
 
   async function searchPlaces(value: string) {
@@ -308,7 +331,7 @@ export default function EyeOnApp() {
       <WorldMap
         requests={requests}
         businesses={mapBusinesses}
-        filter={filter}
+        filter={mapFilter}
         selectedRequestId={selectedRequest?.id ?? null}
         selectedBusinessId={selectedBusiness?.id ?? null}
         draftPin={draftPin}
@@ -378,8 +401,12 @@ export default function EyeOnApp() {
       </div>
 
       <div className="filter-row">
-        {(["all", "requests", "businesses"] as MapFilter[]).map((item) => (
-          <button key={item} className={`chip ${filter === item ? "active" : ""}`} onClick={() => setFilter(item)}>
+        {(["all", "requests", "businesses"] as const).map((item) => (
+          <button
+            key={item}
+            className={`chip ${mapChoice.kind === item ? "active" : ""}`}
+            onClick={() => chooseMap({ kind: item })}
+          >
             {item === "all" ? t("all") : item === "requests" ? t("requests") : t("businesses")}
           </button>
         ))}
@@ -387,7 +414,11 @@ export default function EyeOnApp() {
 
       <div className="category-row">
         {["All", ...CATEGORIES].map((item) => (
-          <button key={item} className={`chip ${bizCategory === item ? "active" : ""}`} onClick={() => chooseCategory(item)}>
+          <button
+            key={item}
+            className={`chip ${mapChoice.kind === "category" && mapChoice.category === item ? "active" : ""}`}
+            onClick={() => chooseCategory(item)}
+          >
             {categoryLabel(locale, item)}
           </button>
         ))}
@@ -403,17 +434,21 @@ export default function EyeOnApp() {
       </div>
 
       <div className="mobile-filter-row">
-        <button className={`chip ${filter === "all" && bizCategory === "All" ? "active" : ""}`} onClick={() => { setFilter("all"); setBizCategory("All"); }}>
+        <button className={`chip ${mapChoice.kind === "all" ? "active" : ""}`} onClick={() => chooseMap({ kind: "all" })}>
           {t("all")}
         </button>
-        <button className={`chip ${filter === "requests" ? "active" : ""}`} onClick={() => setFilter("requests")}>
+        <button className={`chip ${mapChoice.kind === "requests" ? "active" : ""}`} onClick={() => chooseMap({ kind: "requests" })}>
           {t("requests")}
         </button>
-        <button className={`chip ${filter === "businesses" && bizCategory === "All" ? "active" : ""}`} onClick={() => { setFilter("businesses"); setBizCategory("All"); }}>
+        <button className={`chip ${mapChoice.kind === "businesses" ? "active" : ""}`} onClick={() => chooseMap({ kind: "businesses" })}>
           {t("businesses")}
         </button>
         {CATEGORIES.map((item) => (
-          <button key={item} className={`chip ${bizCategory === item ? "active" : ""}`} onClick={() => chooseCategory(item)}>
+          <button
+            key={item}
+            className={`chip ${mapChoice.kind === "category" && mapChoice.category === item ? "active" : ""}`}
+            onClick={() => chooseCategory(item)}
+          >
             {categoryLabel(locale, item)}
           </button>
         ))}

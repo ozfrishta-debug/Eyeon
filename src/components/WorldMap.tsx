@@ -5,7 +5,7 @@ import type { Business, PhotoRequest } from "@/lib/types";
 import { categoryIcon, categoryPinClass } from "@/lib/types";
 import { localizedBadge, t, type Locale } from "@/lib/i18n";
 
-type MapFilter = "all" | "requests" | "businesses";
+type MapFilter = "none" | "all" | "requests" | "businesses";
 type MapStyle = "map" | "satellite";
 
 const MAP_STYLE_KEY = "eyeon_map_style";
@@ -160,10 +160,11 @@ export default function WorldMap({
 
     const compact = mobileMap && mapZoom < 7;
 
-    if (filter !== "businesses") {
+    if (filter === "all" || filter === "requests" || selectedRequestId) {
       for (const request of requests) {
         if (request.status === "expired") continue;
         const selected = request.id === selectedRequestId;
+        if (filter !== "all" && filter !== "requests" && !selected) continue;
         if (request.status === "fulfilled" && request.photoUrl) {
           const poster = request.mediaKind === "video" ? request.posterUrl ?? "" : request.photoUrl;
           const size = compact && !selected ? 28 : 46;
@@ -202,9 +203,10 @@ export default function WorldMap({
       }
     }
 
-    if (filter !== "requests") {
+    if (filter === "all" || filter === "businesses" || selectedBusinessId) {
       for (const business of businesses) {
         const selected = business.id === selectedBusinessId;
+        if (filter !== "all" && filter !== "businesses" && !selected) continue;
         const rating = business.reviewCount ? business.avgRating.toFixed(1) : t(locale, "newBusiness");
         const compactPin = compact && !selected;
         const icon = L.divIcon({
