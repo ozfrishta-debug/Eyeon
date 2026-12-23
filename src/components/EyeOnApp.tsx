@@ -567,7 +567,7 @@ export default function EyeOnApp() {
   }
 
   function startRequestPicker(at?: { lat: number; lng: number; label?: string }) {
-    const start = at
+    const start: { lat: number; lng: number; label?: string } = at
       ?? (searchPin ? { lat: searchPin.lat, lng: searchPin.lng, label: searchPin.label } : null)
       ?? (selectedBusiness ? { lat: selectedBusiness.lat, lng: selectedBusiness.lng, label: `${selectedBusiness.name}, ${selectedBusiness.city}` } : null)
       ?? mapCenter();
@@ -579,7 +579,7 @@ export default function EyeOnApp() {
     setTab("map");
     setSheet({ kind: "none" });
     setPickerPin({ lat: start.lat, lng: start.lng });
-    lookupPickerPlace(start.lat, start.lng, "label" in start ? start.label : undefined);
+    lookupPickerPlace(start.lat, start.lng, start.label);
   }
 
   function cancelRequestPicker() {
