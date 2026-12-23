@@ -44,8 +44,11 @@ type Props = {
   selectedBusinessId: string | null;
   draftPin: { lat: number; lng: number } | null;
   searchPin: { lat: number; lng: number } | null;
+  userLocation: { lat: number; lng: number; accuracy: number } | null;
+  locating: boolean;
   flyTo: { lat: number; lng: number; zoom?: number } | null;
   locale: Locale;
+  onLocate: () => void;
   onMapClick: (lat: number, lng: number) => void;
   onSelectRequest: (id: string) => void;
   onSelectBusiness: (id: string) => void;
@@ -60,8 +63,11 @@ export default function WorldMap({
   selectedBusinessId,
   draftPin,
   searchPin,
+  userLocation,
+  locating,
   flyTo,
   locale,
+  onLocate,
   onMapClick,
   onSelectRequest,
   onSelectBusiness,
@@ -288,6 +294,25 @@ export default function WorldMap({
       });
       L.marker([searchPin.lat, searchPin.lng], { icon, zIndexOffset: 820 }).addTo(layer);
     }
+    if (userLocation) {
+      const radius = Number.isFinite(userLocation.accuracy) ? Math.max(userLocation.accuracy, 18) : 28;
+      L.circle([userLocation.lat, userLocation.lng], {
+        radius,
+        color: "#2f80ff",
+        weight: 1,
+        opacity: 0.55,
+        fillColor: "#2f80ff",
+        fillOpacity: 0.12,
+        interactive: false,
+      }).addTo(layer);
+      const icon = L.divIcon({
+        className: "pin-wrap",
+        html: `<div class="user-location-dot"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+      L.marker([userLocation.lat, userLocation.lng], { icon, zIndexOffset: 860, interactive: false }).addTo(layer);
+    }
   }, [
     requests,
     businesses,
@@ -296,6 +321,7 @@ export default function WorldMap({
     selectedBusinessId,
     draftPin,
     searchPin,
+    userLocation,
     onSelectRequest,
     onSelectBusiness,
     locale,
@@ -365,22 +391,39 @@ export default function WorldMap({
   return (
     <>
       <div ref={rootRef} className="world-map" />
-      <div className="map-style-switch" role="group" aria-label={t(locale, "mapStyle")}>
+      <div className="map-controls">
+        <div className="map-style-switch" role="group" aria-label={t(locale, "mapStyle")}>
+          <button
+            type="button"
+            className={mapStyle === "map" ? "active" : ""}
+            aria-pressed={mapStyle === "map"}
+            onClick={() => setMapStyle("map")}
+          >
+            {t(locale, "map")}
+          </button>
+          <button
+            type="button"
+            className={mapStyle === "satellite" ? "active" : ""}
+            aria-pressed={mapStyle === "satellite"}
+            onClick={() => setMapStyle("satellite")}
+          >
+            {t(locale, "satellite")}
+          </button>
+        </div>
         <button
           type="button"
-          className={mapStyle === "map" ? "active" : ""}
-          aria-pressed={mapStyle === "map"}
-          onClick={() => setMapStyle("map")}
+          className={`locate-btn ${locating ? "is-locating" : ""}`}
+          aria-label={t(locale, "myLocation")}
+          title={t(locale, "myLocation")}
+          aria-busy={locating}
+          disabled={locating}
+          onClick={onLocate}
         >
-          {t(locale, "map")}
-        </button>
-        <button
-          type="button"
-          className={mapStyle === "satellite" ? "active" : ""}
-          aria-pressed={mapStyle === "satellite"}
-          onClick={() => setMapStyle("satellite")}
-        >
-          {t(locale, "satellite")}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+            <circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            <path d="M12 2.4v3.2M12 18.4v3.2M2.4 12h3.2M18.4 12h3.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
         </button>
       </div>
     </>

@@ -80,9 +80,16 @@ button, input, textarea, select {
   background: #1b2830;
 }
 
-.map-style-switch {
+.map-controls {
   position: absolute;
   z-index: 1040;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-style-switch {
   display: flex;
   gap: 4px;
   padding: 4px;
@@ -90,6 +97,62 @@ button, input, textarea, select {
   border-radius: 999px;
   background: rgba(16, 20, 28, 0.92);
   backdrop-filter: blur(16px);
+}
+
+.locate-btn {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgba(16, 20, 28, 0.92);
+  color: var(--cream);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(16px);
+}
+
+.locate-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.locate-btn:disabled {
+  cursor: progress;
+}
+
+.locate-btn.is-locating svg {
+  opacity: 0.35;
+}
+
+.locate-btn.is-locating::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 2px solid transparent;
+  border-top-color: #8ec5ff;
+  border-radius: 50%;
+  animation: locate-spin 0.7s linear infinite;
+}
+
+.user-location-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2f80ff;
+  border: 3px solid white;
+  box-shadow: 0 0 0 0 rgba(47, 128, 255, 0.5);
+  animation: user-pulse 1.8s ease-out infinite;
+}
+
+@keyframes locate-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes user-pulse {
+  70% { box-shadow: 0 0 0 12px rgba(47, 128, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(47, 128, 255, 0); }
 }
 
 .map-style-switch button {
@@ -806,7 +869,7 @@ video.photo-hero {
   .toast { bottom: 24px; }
   html[dir="ltr"] .toast { left: calc(50% + 210px); }
   html[dir="rtl"] .toast { left: calc(50% - 210px); }
-  .map-style-switch {
+  .map-controls {
     top: 246px;
     inset-inline-end: 16px;
   }
@@ -870,8 +933,10 @@ video.photo-hero {
   .mobile-filter-row::-webkit-scrollbar { display: none; }
   .mobile-filter-row .chip { flex: none; min-height: 40px; padding: 8px 12px; }
   .is-pinning .map-style-switch,
+  .is-pinning .map-controls,
   .is-pinning .hotel-hint,
   .sheet-open .map-style-switch,
+  .sheet-open .map-controls,
   .sheet-open .hotel-hint,
   .sheet-open .mobile-filter-row { display: none; }
   .pin-banner {
@@ -904,15 +969,21 @@ video.photo-hero {
     font-size: 22px;
     line-height: 1;
   }
-  .map-style-switch {
+  .map-controls {
     top: calc(150px + env(safe-area-inset-top));
     inset-inline-end: 12px;
+  }
+  .map-style-switch {
     padding: 3px;
   }
   .map-style-switch button {
     min-height: 32px;
     padding: 4px 10px;
     font-size: 12px;
+  }
+  .locate-btn {
+    width: 44px;
+    height: 44px;
   }
   .toast {
     top: calc(196px + env(safe-area-inset-top));

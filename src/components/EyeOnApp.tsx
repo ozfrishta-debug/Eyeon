@@ -7,7 +7,7 @@ import { BOUNTY_PRESETS, CATEGORIES, EXPIRY_OPTIONS, REQUEST_TYPES } from "@/lib
 import { api, compressImage, formatStamp, money } from "@/lib/format";
 import { categoryLabel, expiryLabel, ledgerLabel, localizedBadge, requestTypeCopy, statusLabel, timeAgoLabel, timeLeftLabel } from "@/lib/i18n";
 import { useI18n } from "@/lib/locale";
-import { haversineKm } from "@/lib/validate";
+import { haversineKm, validLatLng } from "@/lib/validate";
 
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
 
@@ -91,6 +91,8 @@ export default function EyeOnApp() {
   const [searchMiss, setSearchMiss] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchPin, setSearchPin] = useState<{ lat: number; lng: number; label: string; zoom: number } | null>(null);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [locating, setLocating] = useState(false);
   const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [draftPin, setDraftPin] = useState<{ lat: number; lng: number } | null>(null);
   const [placeName, setPlaceName] = useState("");
@@ -120,11 +122,41 @@ export default function EyeOnApp() {
   const restaurantLookup = useRef(0);
   const catalogRef = useRef<Business[]>([]);
 
-  const showToast = (message: string) => {
+  const showToast = (message: string, duration = 2800) => {
     setToast(message);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(""), 2800);
+    toastTimer.current = window.setTimeout(() => setToast(""), duration);
   };
+
+  function locateMe() {
+    if (locating) return;
+    if (!navigator.geolocation) {
+      showToast(t("locationUnsupported"), 4800);
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        setLocating(false);
+        if (!validLatLng(lat, lng)) {
+          showToast(t("locationUnavailable"), 4800);
+          return;
+        }
+        setUserLocation({ lat, lng, accuracy: position.coords.accuracy });
+        setFlyTo({ lat, lng, zoom: 16 });
+        setTab("map");
+      },
+      (error) => {
+        setLocating(false);
+        if (error.code === error.PERMISSION_DENIED) showToast(t("locationDenied"), 4800);
+        else if (error.code === error.TIMEOUT) showToast(t("locationTimeout"), 4800);
+        else showToast(t("locationUnavailable"), 4800);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  }
 
   const applyBootstrap = useCallback((data: Bootstrap) => {
     setMe(data.me);
@@ -615,8 +647,11 @@ export default function EyeOnApp() {
         selectedBusinessId={selectedBusiness?.id ?? null}
         draftPin={draftPin}
         searchPin={searchPin}
+        userLocation={userLocation}
+        locating={locating}
         flyTo={flyTo}
         locale={locale}
+        onLocate={locateMe}
         onMapClick={handleMapClick}
         onSelectRequest={openRequest}
         onSelectBusiness={openBusiness}
