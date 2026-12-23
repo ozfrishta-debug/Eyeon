@@ -428,10 +428,20 @@ export default function EyeOnApp() {
           if (lookup !== restaurantLookup.current) return;
           const osmCount = data.restaurants.filter((restaurant) => restaurant.id.startsWith("biz_rest_osm_")).length;
           if (viewport.zoom >= 11 && osmCount < 12) {
-            await new Promise((resolve) => window.setTimeout(resolve, 700));
-            if (lookup !== restaurantLookup.current) return;
-            const retry = await api<{ restaurants: Business[]; zoomHint: boolean }>(`/api/restaurants?${params}`).catch(() => data);
-            applyRestaurants(retry.restaurants.filter((restaurant) => restaurant.id.startsWith("biz_rest_osm_")).length >= osmCount ? retry : data);
+            let best = data;
+            let bestOsm = osmCount;
+            for (const waitMs of [700, 1400]) {
+              await new Promise((resolve) => window.setTimeout(resolve, waitMs));
+              if (lookup !== restaurantLookup.current) return;
+              const retry = await api<{ restaurants: Business[]; zoomHint: boolean }>(`/api/restaurants?${params}`).catch(() => best);
+              const retryOsm = retry.restaurants.filter((restaurant) => restaurant.id.startsWith("biz_rest_osm_")).length;
+              if (retryOsm >= bestOsm) {
+                best = retry;
+                bestOsm = retryOsm;
+              }
+              if (bestOsm >= 12) break;
+            }
+            applyRestaurants(best);
             return;
           }
           applyRestaurants(data);
