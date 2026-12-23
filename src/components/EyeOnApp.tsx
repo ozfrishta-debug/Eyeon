@@ -115,7 +115,7 @@ export default function EyeOnApp() {
   const toastTimer = useRef(0);
   const placeLookup = useRef(0);
   const searchLookup = useRef(0);
-  const skipSearch = useRef(false);
+  const skipSearch = useRef<string | null>(null);
   const hotelLookup = useRef(0);
   const restaurantLookup = useRef(0);
   const catalogRef = useRef<Business[]>([]);
@@ -194,14 +194,16 @@ export default function EyeOnApp() {
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {
+      skipSearch.current = null;
       setResults([]);
       setSearching(false);
       setSearchMiss(false);
       return;
     }
-    if (skipSearch.current) {
-      skipSearch.current = false;
-      return;
+    if (skipSearch.current != null) {
+      const skipped = skipSearch.current;
+      skipSearch.current = null;
+      if (q === skipped) return;
     }
     setSearchOpen(true);
     const timer = window.setTimeout(() => {
@@ -417,11 +419,12 @@ export default function EyeOnApp() {
   }
 
   function chooseAddress(hit: { label: string; lat: number; lng: number; zoom: number }) {
+    const short = (hit.label.split(",")[0] ?? hit.label).trim();
     setResults([]);
     setSearchMiss(false);
     setSearchOpen(false);
-    skipSearch.current = true;
-    setQuery(hit.label.split(",")[0] ?? hit.label);
+    skipSearch.current = short;
+    setQuery(short);
     setSearchPin({ lat: hit.lat, lng: hit.lng, label: hit.label, zoom: hit.zoom });
     setFlyTo({ lat: hit.lat, lng: hit.lng, zoom: hit.zoom });
     setTab("map");
@@ -430,7 +433,20 @@ export default function EyeOnApp() {
 
   async function submitSearch() {
     const hits = await searchPlaces(query);
-    if (hits[0]) chooseAddress(hits[0]);
+    if (hits[0]) {
+      chooseAddress(hits[0]);
+      return;
+    }
+    const local = localHits[0];
+    if (!local) {
+      setSearchOpen(true);
+      return;
+    }
+    setResults([]);
+    setSearchMiss(false);
+    setSearchOpen(false);
+    if (local.kind === "business") openBusiness(local.id);
+    else openRequest(local.id);
   }
 
   function requestAtSearchPin() {

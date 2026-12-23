@@ -14,6 +14,8 @@ type CacheEntry = { at: number; ttl: number; hits: GeocodeHit[] };
 
 const cache = new Map<string, CacheEntry>();
 const USER_AGENT = "SpotPeek/1.0 (https://eyeon.apps.grok.bot)";
+let nominatimBusy = false;
+let lastNominatimAt = 0;
 const CITY_TYPES = new Set([
   "city",
   "town",
@@ -67,7 +69,15 @@ export async function reversePlace(lat: number, lng: number, lang: GeocodeLang):
   return { label: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, city: "" };
 }
 
+function takeNominatimSlot() {
+  if (nominatimBusy || Date.now() - lastNominatimAt < 1000) return false;
+  nominatimBusy = true;
+  lastNominatimAt = Date.now();
+  return true;
+}
+
 async function nominatimSearch(query: string, lang: GeocodeLang): Promise<GeocodeHit[]> {
+  if (!takeNominatimSlot()) return [];
   const url =
     "https://nominatim.openstreetmap.org/search?" +
     new URLSearchParams({
@@ -77,16 +87,21 @@ async function nominatimSearch(query: string, lang: GeocodeLang): Promise<Geocod
       "accept-language": lang,
       q: query,
     });
-  const data = await fetchJson(url, lang, 7000);
-  if (!Array.isArray(data)) return [];
-  return dedupe(
-    data
-      .map((item) => nominatimHit(item))
-      .filter((item): item is GeocodeHit => item != null),
-  );
+  try {
+    const data = await fetchJson(url, lang, 7000);
+    if (!Array.isArray(data)) return [];
+    return dedupe(
+      data
+        .map((item) => nominatimHit(item))
+        .filter((item): item is GeocodeHit => item != null),
+    );
+  } finally {
+    nominatimBusy = false;
+  }
 }
 
 async function nominatimReverse(lat: number, lng: number, lang: GeocodeLang) {
+  if (!takeNominatimSlot()) return null;
   const url =
     "https://nominatim.openstreetmap.org/reverse?" +
     new URLSearchParams({
@@ -97,13 +112,17 @@ async function nominatimReverse(lat: number, lng: number, lang: GeocodeLang) {
       lat: String(lat),
       lon: String(lng),
     });
-  const data = await fetchJson(url, lang, 7000);
-  if (!data || typeof data !== "object") return null;
-  const hit = nominatimHit({ ...(data as Record<string, unknown>), lat: String(lat), lon: String(lng) });
-  if (!hit) return null;
-  const address = ((data as { address?: Record<string, string> }).address ?? {}) as Record<string, string>;
-  const city = address.city || address.town || address.village || address.municipality || address.suburb || "";
-  return { label: hit.label, city };
+  try {
+    const data = await fetchJson(url, lang, 7000);
+    if (!data || typeof data !== "object") return null;
+    const hit = nominatimHit({ ...(data as Record<string, unknown>), lat: String(lat), lon: String(lng) });
+    if (!hit) return null;
+    const address = ((data as { address?: Record<string, string> }).address ?? {}) as Record<string, string>;
+    const city = address.city || address.town || address.village || address.municipality || address.suburb || "";
+    return { label: hit.label, city };
+  } finally {
+    nominatimBusy = false;
+  }
 }
 
 async function photonSearch(query: string, lang: GeocodeLang): Promise<GeocodeHit[]> {
@@ -246,7 +265,7 @@ function placeKind(value: string): "city" | "address" {
 function dedupe(hits: GeocodeHit[]) {
   const kept: GeocodeHit[] = [];
   for (const hit of hits) {
-    if (kept.some((item) => Math.abs(item.lat - hit.lat) < 0.0004 && Math.abs(item.lng - hit.lng) < 0.0004)) continue;
+    if (kept.some((item) => item.label === hit.label || (Math.abs(item.lat - hit.lat) < 0.0004 && Math.abs(item.lng - hit.lng) < 0.0004))) continue;
     kept.push(hit);
     if (kept.length >= 6) break;
   }
