@@ -212,13 +212,20 @@ export default function EyeOnApp() {
   }, [applyBootstrap, refresh]);
 
   const catalogBusinesses = useMemo(() => {
-    const seen = new Set(businesses.map((item) => item.id));
+    const localizedRestaurants = new Map([...restaurantDirectory, ...restaurantCatalog].map((item) => [item.id, item]));
+    const localizedHotels = new Map(hotelCatalog.map((item) => [item.id, item]));
+    const localizedSaved = businesses.map((item) => {
+      const localized = item.category === "Restaurants" ? localizedRestaurants.get(item.id) : item.category === "Hotels" ? localizedHotels.get(item.id) : null;
+      if (!localized) return item;
+      return { ...item, name: localized.name, city: localized.city, address: localized.address, description: localized.description };
+    });
+    const seen = new Set(localizedSaved.map((item) => item.id));
     const extras = [...hotelCatalog, ...restaurantDirectory, ...restaurantCatalog].filter((item) => {
       if (seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
     });
-    return [...businesses, ...extras];
+    return [...localizedSaved, ...extras];
   }, [businesses, hotelCatalog, restaurantCatalog, restaurantDirectory]);
   catalogRef.current = catalogBusinesses;
 
