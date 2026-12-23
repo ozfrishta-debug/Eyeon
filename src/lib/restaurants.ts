@@ -29,7 +29,6 @@ export type RestaurantSnapshot = {
 const LOCAL_ZOOM = 11;
 const RESTAURANT_CAP = 180;
 const CACHE_TTL_MS = 10 * 60_000;
-const OSM_RETRY_TTL_MS = 45_000;
 
 const cache = new Map<string, { at: number; ttl: number; restaurants: Business[]; zoomHint: boolean }>();
 const CURATED = CURATED_RESTAURANTS;
@@ -87,7 +86,7 @@ export async function loadRestaurants(query: RestaurantQuery): Promise<{ restaur
     const osm = await fetchOverpassRestaurants(query);
     restaurants = dedupe([...restaurants, ...osm]);
     zoomHint = restaurants.length === 0;
-    if (!osm.length) ttl = OSM_RETRY_TTL_MS;
+    if (!osm.length) ttl = 0;
   }
 
   restaurants = await mergeSavedRestaurants(restaurants, query, wide);

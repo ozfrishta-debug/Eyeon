@@ -13,7 +13,9 @@ const OVERPASS_HOSTS = [
   "https://overpass-api.de/api/interpreter",
   "https://lz4.overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://maps.vk.com/osm/tools/overpass/api/interpreter",
 ] as const;
 
 export async function fetchOverpassElements(overpass: string): Promise<OverpassElement[]> {
