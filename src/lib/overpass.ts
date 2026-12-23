@@ -11,6 +11,7 @@ const OVERPASS_TIMEOUT_MS = 15_000;
 const USER_AGENT = "SpotPeek/1.0 (place map; https://eyeon.apps.grok.bot)";
 const OVERPASS_HOSTS = [
   "https://overpass-api.de/api/interpreter",
+  "https://lz4.overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ] as const;

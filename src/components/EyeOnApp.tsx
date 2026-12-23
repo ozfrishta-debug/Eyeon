@@ -116,6 +116,7 @@ export default function EyeOnApp() {
   const [hotelCatalog, setHotelCatalog] = useState<Business[]>([]);
   const [hotelHint, setHotelHint] = useState(false);
   const [restaurantCatalog, setRestaurantCatalog] = useState<Business[]>([]);
+  const [restaurantDirectory, setRestaurantDirectory] = useState<Business[]>([]);
   const [restaurantHint, setRestaurantHint] = useState(false);
   const [viewport, setViewport] = useState<MapViewport | null>(null);
   const eventId = useRef(0);
@@ -212,13 +213,13 @@ export default function EyeOnApp() {
 
   const catalogBusinesses = useMemo(() => {
     const seen = new Set(businesses.map((item) => item.id));
-    const extras = [...hotelCatalog, ...restaurantCatalog].filter((item) => {
+    const extras = [...hotelCatalog, ...restaurantDirectory, ...restaurantCatalog].filter((item) => {
       if (seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
     });
     return [...businesses, ...extras];
-  }, [businesses, hotelCatalog, restaurantCatalog]);
+  }, [businesses, hotelCatalog, restaurantCatalog, restaurantDirectory]);
   catalogRef.current = catalogBusinesses;
 
   const selectedRequest = sheet.kind === "request" ? requests.find((item) => item.id === sheet.id) ?? null : null;
@@ -272,6 +273,7 @@ export default function EyeOnApp() {
         setDetail(data);
         setHotelCatalog((current) => current.map((hotel) => (hotel.id === data.business.id ? { ...hotel, ...data.business } : hotel)));
         setRestaurantCatalog((current) => current.map((restaurant) => (restaurant.id === data.business.id ? { ...restaurant, ...data.business } : restaurant)));
+        setRestaurantDirectory((current) => current.map((restaurant) => (restaurant.id === data.business.id ? { ...restaurant, ...data.business } : restaurant)));
       })
       .catch((err: Error) => {
         if (!local) showToast(err.message);
@@ -307,7 +309,9 @@ export default function EyeOnApp() {
       mapCategory === "Hotels"
         ? hotelCatalog
         : mapCategory === "Restaurants"
-          ? restaurantCatalog
+          ? restaurantCatalog.length
+            ? restaurantCatalog
+            : restaurantDirectory
           : mapCategory === "All"
             ? businesses
             : businesses.filter((item) => item.category === mapCategory);
@@ -316,7 +320,7 @@ export default function EyeOnApp() {
       if (selected) return [...scoped, selected];
     }
     return scoped;
-  }, [businesses, catalogBusinesses, hotelCatalog, restaurantCatalog, mapCategory, sheet]);
+  }, [businesses, catalogBusinesses, hotelCatalog, restaurantCatalog, restaurantDirectory, mapCategory, sheet]);
 
   useEffect(() => {
     if (mapChoice.kind !== "category" || mapChoice.category !== "Hotels") {
@@ -368,6 +372,19 @@ export default function EyeOnApp() {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [mapChoice, viewport, locale]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ restaurants: Business[] }>(`/api/restaurants?south=-60&west=-180&north=75&east=180&zoom=2&lang=${locale}`)
+      .then((data) => {
+        if (cancelled) return;
+        setRestaurantDirectory(data.restaurants.map((restaurant) => ({ ...restaurant, avgRating: restaurant.reviewCount ? restaurant.avgRating : 0, reviewCount: restaurant.reviewCount || 0 })));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [locale]);
 
   useEffect(() => {
     if (mapChoice.kind !== "category" || mapChoice.category !== "Restaurants") {

@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { fetchOverpassElements, type OverpassElement } from "./overpass";
 import { getBusiness } from "./queries";
+import { CURATED_RESTAURANTS, type CuratedRestaurant } from "./restaurant-catalog";
 import type { Business } from "./types";
 import { asNumber, validLatLng } from "./validate";
 
@@ -25,44 +26,13 @@ export type RestaurantSnapshot = {
   lng: number;
 };
 
-type CuratedRestaurant = {
-  id: string;
-  name: string;
-  nameHe: string;
-  city: string;
-  cityHe: string;
-  address: string;
-  addressHe: string;
-  cuisine: string;
-  cuisineHe: string;
-  lat: number;
-  lng: number;
-};
-
 const LOCAL_ZOOM = 11;
 const RESTAURANT_CAP = 180;
 const CACHE_TTL_MS = 10 * 60_000;
+const OSM_RETRY_TTL_MS = 45_000;
 
 const cache = new Map<string, { at: number; ttl: number; restaurants: Business[]; zoomHint: boolean }>();
-
-const CURATED: CuratedRestaurant[] = [
-  { id: "biz_carmel", name: "Carmel Market Hummus Bar", nameHe: "חומוס בר שוק הכרמל", city: "Tel Aviv", cityHe: "תל אביב", address: "Carmel Market, HaCarmel St", addressHe: "שוק הכרמל, רחוב הכרמל", cuisine: "Hummus", cuisineHe: "חומוס", lat: 32.0684, lng: 34.769 },
-  { id: "biz_miznon", name: "Miznon", nameHe: "מזנון", city: "Tel Aviv", cityHe: "תל אביב", address: "Ibn Gabirol 23", addressHe: "אבן גבירול 23", cuisine: "Pita", cuisineHe: "פיתות", lat: 32.0756, lng: 34.7817 },
-  { id: "biz_claro", name: "Claro", nameHe: "קלארו", city: "Tel Aviv", cityHe: "תל אביב", address: "Sarona Market", addressHe: "שוק שרונה", cuisine: "Open-fire", cuisineHe: "מטבח אש", lat: 32.0717, lng: 34.7864 },
-  { id: "biz_rest_taizu", name: "Taizu", nameHe: "טאיזו", city: "Tel Aviv", cityHe: "תל אביב", address: "Menachem Begin Road", addressHe: "דרך מנחם בגין", cuisine: "Asian", cuisineHe: "אסייתי", lat: 32.06385, lng: 34.7797765 },
-  { id: "biz_machneyuda", name: "Machneyuda", nameHe: "מחניודה", city: "Jerusalem", cityHe: "ירושלים", address: "Beit Yaakov 10, Mahane Yehuda", addressHe: "בית יעקב 10, מחנה יהודה", cuisine: "Market", cuisineHe: "שוק", lat: 31.7857, lng: 35.2124 },
-  { id: "biz_douzan", name: "Douzan", nameHe: "דוזאן", city: "Haifa", cityHe: "חיפה", address: "HaNamal Street", addressHe: "רחוב הנמל", cuisine: "Mediterranean", cuisineHe: "ים תיכוני", lat: 32.8192, lng: 34.9984 },
-  { id: "biz_pescado", name: "Pescado", nameHe: "פסקדו", city: "Eilat", cityHe: "אילת", address: "North Beach promenade", addressHe: "טיילת החוף הצפוני", cuisine: "Seafood", cuisineHe: "דגים", lat: 29.5508, lng: 34.9522 },
-  { id: "biz_katz", name: "Katz's Delicatessen", nameHe: "כץ'ס דליקטסן", city: "New York", cityHe: "ניו יורק", address: "205 East Houston Street", addressHe: "איסט יוסטון 205", cuisine: "Deli", cuisineHe: "מעדנייה", lat: 40.7223431, lng: -73.987353 },
-  { id: "biz_peter_luger", name: "Peter Luger Steak House", nameHe: "פיטר לוג'ר", city: "New York", cityHe: "ניו יורק", address: "178 Broadway, Brooklyn", addressHe: "ברודוויי 178, ברוקלין", cuisine: "Steakhouse", cuisineHe: "סטייקייה", lat: 40.7098661, lng: -73.9625564 },
-  { id: "biz_rest_carbone", name: "Carbone", nameHe: "קרבון", city: "New York", cityHe: "ניו יורק", address: "Thompson Street", addressHe: "תומפסון סטריט", cuisine: "Italian", cuisineHe: "איטלקי", lat: 40.7280028, lng: -74.0002252 },
-  { id: "biz_septime", name: "Septime", nameHe: "ספטיים", city: "Paris", cityHe: "פריז", address: "80 Rue de Charonne", addressHe: "רחוב שרון 80", cuisine: "French", cuisineHe: "צרפתי", lat: 48.8536026, lng: 2.3809558 },
-  { id: "biz_rest_chartier", name: "Bouillon Chartier", nameHe: "בויון שרטייה", city: "Paris", cityHe: "פריז", address: "Rue du Faubourg Montmartre", addressHe: "פובור מונמארטר", cuisine: "French", cuisineHe: "צרפתי", lat: 48.8719356, lng: 2.3430137 },
-  { id: "biz_dishoom", name: "Dishoom Covent Garden", nameHe: "דישום קובנט גרדן", city: "London", cityHe: "לונדון", address: "12 Upper St Martin's Lane", addressHe: "אפר סנט מרטינס ליין 12", cuisine: "Indian", cuisineHe: "הודי", lat: 51.5124539, lng: -0.1268212 },
-  { id: "biz_rest_padella", name: "Padella", nameHe: "פאדלה", city: "London", cityHe: "לונדון", address: "Southwark Street", addressHe: "סאות'וורק סטריט", cuisine: "Italian", cuisineHe: "איטלקי", lat: 51.5051341, lng: -0.0899091 },
-  { id: "biz_ichiran", name: "Ichiran Shibuya", nameHe: "איצ'ירן שיבויה", city: "Tokyo", cityHe: "טוקיו", address: "1-22-7 Jinnan, Shibuya", addressHe: "ג'ינאן, שיבויה", cuisine: "Ramen", cuisineHe: "ראמן", lat: 35.6612, lng: 139.6984 },
-  { id: "biz_disfrutar", name: "Disfrutar", nameHe: "דיספרוטאר", city: "Barcelona", cityHe: "ברצלונה", address: "Carrer de Villarroel 163", addressHe: "ויאריול 163", cuisine: "Tasting menu", cuisineHe: "תפריט טעימות", lat: 41.387762, lng: 2.1531722 },
-];
+const CURATED = CURATED_RESTAURANTS;
 
 export function isRestaurantLang(value: unknown): value is RestaurantLang {
   return value === "he" || value === "en";
@@ -109,20 +79,15 @@ export async function loadRestaurants(query: RestaurantQuery): Promise<{ restaur
   }
 
   const wide = query.zoom < LOCAL_ZOOM || spanTooWide(query);
-  let restaurants: Business[] = [];
+  let restaurants: Business[] = wide ? curatedRestaurants(query.lang) : curatedInBox(query, true);
   let zoomHint = wide;
   let ttl = CACHE_TTL_MS;
 
   if (!wide) {
     const osm = await fetchOverpassRestaurants(query);
-    if (osm.length) restaurants = osm;
-    else {
-      restaurants = curatedInBox(query, true);
-      zoomHint = restaurants.length === 0;
-      ttl = 0;
-    }
-  } else {
-    restaurants = curatedRestaurants(query.lang);
+    restaurants = dedupe([...restaurants, ...osm]);
+    zoomHint = restaurants.length === 0;
+    if (!osm.length) ttl = OSM_RETRY_TTL_MS;
   }
 
   restaurants = await mergeSavedRestaurants(restaurants, query, wide);
@@ -249,7 +214,7 @@ async function mergeSavedRestaurants(restaurants: Business[], query: RestaurantQ
   for (const restaurant of saved) {
     const inView = wide || (restaurant.lat >= query.south && restaurant.lat <= query.north && restaurant.lng >= query.west && restaurant.lng <= query.east);
     if (!inView) continue;
-    const index = merged.findIndex((item) => item.id === restaurant.id || nearby(item, restaurant));
+    const index = merged.findIndex((item) => item.id === restaurant.id || sameSpot(item, restaurant));
     if (index >= 0) merged[index] = { ...merged[index], ...pickSaved(restaurant, merged[index], query.lang) };
     else merged.push(localizeSaved(restaurant, query.lang));
   }
@@ -259,7 +224,7 @@ async function mergeSavedRestaurants(restaurants: Business[], query: RestaurantQ
 async function withSavedRatings(restaurants: Business[], lang: RestaurantLang) {
   const saved = await listSavedRestaurants();
   return restaurants.map((restaurant) => {
-    const match = saved.find((item) => item.id === restaurant.id || nearby(item, restaurant));
+    const match = saved.find((item) => item.id === restaurant.id || sameSpot(item, restaurant));
     if (!match) return unratedIfNeeded(restaurant);
     return { ...restaurant, ...pickSaved(match, restaurant, lang) };
   });
@@ -329,10 +294,19 @@ function unratedIfNeeded(restaurant: Business): Business {
 function dedupe(restaurants: Business[]) {
   const kept: Business[] = [];
   for (const restaurant of restaurants) {
-    if (kept.some((item) => item.id === restaurant.id || nearby(item, restaurant))) continue;
+    if (kept.some((item) => item.id === restaurant.id || sameSpot(item, restaurant))) continue;
     kept.push(restaurant);
   }
   return kept;
+}
+
+function sameSpot(a: Business, b: Business) {
+  if (!nearby(a, b)) return false;
+  return isOsmRestaurant(a) || isOsmRestaurant(b);
+}
+
+function isOsmRestaurant(restaurant: Business) {
+  return restaurant.id.startsWith("biz_rest_osm_");
 }
 
 function nearby(a: Business, b: Business) {
