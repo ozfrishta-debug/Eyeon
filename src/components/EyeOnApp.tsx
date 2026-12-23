@@ -89,6 +89,7 @@ export default function EyeOnApp() {
   const [results, setResults] = useState<Array<{ label: string; lat: number; lng: number; zoom: number; kind: "city" | "address" }>>([]);
   const [searching, setSearching] = useState(false);
   const [searchMiss, setSearchMiss] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchPin, setSearchPin] = useState<{ lat: number; lng: number; label: string; zoom: number } | null>(null);
   const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [draftPin, setDraftPin] = useState<{ lat: number; lng: number } | null>(null);
@@ -202,6 +203,7 @@ export default function EyeOnApp() {
       skipSearch.current = false;
       return;
     }
+    setSearchOpen(true);
     const timer = window.setTimeout(() => {
       void searchPlaces(q);
     }, 300);
@@ -390,6 +392,7 @@ export default function EyeOnApp() {
       setResults([]);
       setSearching(false);
       setSearchMiss(false);
+      setSearchOpen(false);
       return [];
     }
     const lookup = ++searchLookup.current;
@@ -416,6 +419,7 @@ export default function EyeOnApp() {
   function chooseAddress(hit: { label: string; lat: number; lng: number; zoom: number }) {
     setResults([]);
     setSearchMiss(false);
+    setSearchOpen(false);
     skipSearch.current = true;
     setQuery(hit.label.split(",")[0] ?? hit.label);
     setSearchPin({ lat: hit.lat, lng: hit.lng, label: hit.label, zoom: hit.zoom });
@@ -646,6 +650,7 @@ export default function EyeOnApp() {
             onChange={(event) => {
               setQuery(event.target.value);
               setSearchMiss(false);
+              setSearchOpen(true);
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -658,7 +663,7 @@ export default function EyeOnApp() {
             {t("searchAction")}
           </button>
         </div>
-        {(results.length > 0 || localHits.length > 0 || searching || searchMiss) && query.trim().length >= 2 && (
+        {searchOpen && (results.length > 0 || localHits.length > 0 || searching || searchMiss) && query.trim().length >= 2 && (
           <div className="search-results">
             {localHits.map((item) => (
               <button
@@ -666,6 +671,7 @@ export default function EyeOnApp() {
                 onClick={() => {
                   setResults([]);
                   setSearchMiss(false);
+                  setSearchOpen(false);
                   if (item.kind === "business") openBusiness(item.id);
                   else openRequest(item.id);
                 }}
