@@ -231,9 +231,26 @@ html[lang="he"] .bounty-pin {
 }
 
 .biz-hotels {
-  background: #1c2d55;
-  color: #d5e0ff;
-  border-color: rgba(138, 164, 255, 0.8);
+  background: #0c4f63;
+  color: #d7f7ff;
+  border-color: rgba(92, 206, 224, 0.9);
+}
+
+.hotel-hint {
+  position: absolute;
+  z-index: 1000;
+  top: 238px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(520px, calc(100% - 24px));
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(12, 79, 99, 0.92);
+  border: 1px solid rgba(92, 206, 224, 0.7);
+  color: #d7f7ff;
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .biz-attractions {
@@ -273,6 +290,12 @@ html[lang="he"] .bounty-pin.is-compact {
   padding: 0;
   font-size: 11px;
   letter-spacing: 0;
+}
+
+.biz-pin.is-icon {
+  min-width: 36px;
+  width: 36px;
+  padding: 0;
 }
 
 .biz-pin.is-compact {
@@ -734,6 +757,12 @@ video.photo-hero {
     font-weight: 700;
     font-size: 13px;
   }
+  .hotel-hint {
+    top: calc(154px + env(safe-area-inset-top));
+    max-width: calc(100% - 24px);
+    border-radius: 16px;
+    white-space: normal;
+  }
   .search-wrap { top: calc(58px + env(safe-area-inset-top)); left: 10px; right: 10px; }
   .search-box { padding: 9px 12px; border-radius: 14px; min-height: 40px; }
   .mobile-filter-row {
@@ -751,7 +780,9 @@ video.photo-hero {
   .mobile-filter-row::-webkit-scrollbar { display: none; }
   .mobile-filter-row .chip { flex: none; min-height: 40px; padding: 8px 12px; }
   .is-pinning .map-style-switch,
+  .is-pinning .hotel-hint,
   .sheet-open .map-style-switch,
+  .sheet-open .hotel-hint,
   .sheet-open .mobile-filter-row { display: none; }
   .pin-banner {
     position: absolute;

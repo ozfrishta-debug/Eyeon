@@ -82,7 +82,7 @@ export function categoryIcon(category: string) {
   if (category === "Restaurants") return "🍽";
   if (category === "Nightlife") return "🍸";
   if (category === "Cafes") return "☕";
-  if (category === "Hotels") return "🏨";
+  if (category === "Hotels") return "🛏";
   if (category === "Attractions") return "🎡";
   if (category === "Shops") return "🛍";
   return "★";

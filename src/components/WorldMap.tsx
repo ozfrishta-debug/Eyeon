@@ -8,6 +8,14 @@ import { localizedBadge, t, type Locale } from "@/lib/i18n";
 type MapFilter = "none" | "all" | "requests" | "businesses";
 type MapStyle = "map" | "satellite";
 
+export type MapViewport = {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+  zoom: number;
+};
+
 const MAP_STYLE_KEY = "eyeon_map_style";
 const TILE_REFERRER_POLICY = "strict-origin-when-cross-origin" as const;
 
@@ -40,6 +48,7 @@ type Props = {
   onMapClick: (lat: number, lng: number) => void;
   onSelectRequest: (id: string) => void;
   onSelectBusiness: (id: string) => void;
+  onViewport?: (viewport: MapViewport) => void;
 };
 
 export default function WorldMap({
@@ -54,6 +63,7 @@ export default function WorldMap({
   onMapClick,
   onSelectRequest,
   onSelectBusiness,
+  onViewport,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
@@ -63,6 +73,7 @@ export default function WorldMap({
   const satelliteRef = useRef<import("leaflet").LayerGroup | null>(null);
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
   const clickRef = useRef(onMapClick);
+  const viewportRef = useRef(onViewport);
   const localeRef = useRef(locale);
   const [ready, setReady] = useState(false);
   const [mapZoom, setMapZoom] = useState(2.4);
@@ -70,6 +81,7 @@ export default function WorldMap({
   const [mapStyle, setMapStyle] = useState<MapStyle>(readMapStyle);
   const mapStyleRef = useRef(mapStyle);
   clickRef.current = onMapClick;
+  viewportRef.current = onViewport;
   localeRef.current = locale;
   mapStyleRef.current = mapStyle;
 
@@ -137,11 +149,39 @@ export default function WorldMap({
       satelliteRef.current = satellite;
       (mapStyleRef.current === "satellite" ? satellite : street).addTo(map);
       map.on("click", (event) => clickRef.current(event.latlng.lat, event.latlng.lng));
-      map.on("zoomend", () => setMapZoom(map.getZoom()));
+      const emitViewport = () => {
+        const bounds = map.getBounds();
+        let west = bounds.getWest();
+        let east = bounds.getEast();
+        if (east - west >= 360) {
+          west = -180;
+          east = 180;
+        } else {
+          while (west < -180) west += 360;
+          while (east > 180) east -= 360;
+          if (west >= east) {
+            west = -180;
+            east = 180;
+          }
+        }
+        viewportRef.current?.({
+          south: Math.max(-85, bounds.getSouth()),
+          west,
+          north: Math.min(85, bounds.getNorth()),
+          east,
+          zoom: map.getZoom(),
+        });
+      };
+      map.on("zoomend", () => {
+        setMapZoom(map.getZoom());
+        emitViewport();
+      });
+      map.on("moveend", emitViewport);
       layerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       setMapZoom(map.getZoom());
       setReady(true);
+      emitViewport();
       setTimeout(() => map.invalidateSize(), 80);
       requestAnimationFrame(() => map.invalidateSize());
     })();
@@ -207,15 +247,17 @@ export default function WorldMap({
       for (const business of businesses) {
         const selected = business.id === selectedBusinessId;
         if (filter !== "all" && filter !== "businesses" && !selected) continue;
-        const rating = business.reviewCount ? business.avgRating.toFixed(1) : t(locale, "newBusiness");
+        const unratedHotel = business.category === "Hotels" && business.reviewCount === 0;
+        const rating = business.reviewCount ? business.avgRating.toFixed(1) : unratedHotel ? "" : t(locale, "newBusiness");
         const compactPin = compact && !selected;
+        const iconOnly = compactPin || unratedHotel;
         const icon = L.divIcon({
           className: "pin-wrap",
-          html: compactPin
-            ? `<button class="biz-pin is-compact ${categoryPinClass(business.category)}" type="button" dir="ltr"><span>${categoryIcon(business.category)}</span></button>`
+          html: iconOnly
+            ? `<button class="biz-pin ${compactPin ? "is-compact" : "is-icon"} ${categoryPinClass(business.category)} ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>${categoryIcon(business.category)}</span></button>`
             : `<button class="biz-pin ${categoryPinClass(business.category)} ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>${categoryIcon(business.category)} ${rating}</span></button>`,
-          iconSize: compactPin ? [30, 30] : [78, 28],
-          iconAnchor: compactPin ? [15, 15] : [39, 42],
+          iconSize: iconOnly ? [compactPin ? 30 : 36, compactPin ? 30 : 28] : [78, 28],
+          iconAnchor: iconOnly ? [compactPin ? 15 : 18, compactPin ? 15 : 28] : [39, 42],
         });
         const marker = L.marker([business.lat, business.lng], { icon, zIndexOffset: selected ? 650 : 250 });
         marker.on("click", (event) => {
@@ -276,7 +318,18 @@ export default function WorldMap({
 
   useEffect(() => {
     if (!flyTo || !mapRef.current) return;
-    mapRef.current.flyTo([flyTo.lat, flyTo.lng], flyTo.zoom ?? 13, { duration: 0.8 });
+    const map = mapRef.current;
+    map.flyTo([flyTo.lat, flyTo.lng], flyTo.zoom ?? 13, { duration: 0.8 });
+    map.once("moveend", () => {
+      const bounds = map.getBounds();
+      viewportRef.current?.({
+        south: Math.max(-85, bounds.getSouth()),
+        west: Math.max(-180, Math.min(180, bounds.getWest())),
+        north: Math.min(85, bounds.getNorth()),
+        east: Math.max(-180, Math.min(180, bounds.getEast())),
+        zoom: map.getZoom(),
+      });
+    });
   }, [flyTo]);
 
   useEffect(() => {

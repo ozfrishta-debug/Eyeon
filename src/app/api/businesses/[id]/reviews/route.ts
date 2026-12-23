@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { getBusiness, listReviews } from "@/lib/queries";
 import { asNumber, cleanText, newId } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
+import { ensureHotelPersisted } from "@/lib/hotels";
 
 export const dynamic = "force-dynamic";
 
@@ -17,10 +18,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { id } = await context.params;
   if (!/^biz_[a-zA-Z0-9_]+$/.test(id)) return error("Not found", 404);
-  const business = await getBusiness(id);
-  if (!business) return error("Not found", 404);
 
   const body = await request.json().catch(() => null);
+  const business = (await getBusiness(id)) ?? (await ensureHotelPersisted(id, body?.hotel, user.id));
+  if (!business) return error("Not found", 404);
   const stars = asNumber(body?.stars);
   const text = typeof body?.body === "string" ? body.body : "";
   const reviewBody = text.trim() === "" ? "" : cleanText(text, 1, 180);

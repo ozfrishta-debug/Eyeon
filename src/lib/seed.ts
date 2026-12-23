@@ -124,7 +124,6 @@ const REVIEWS = [
   { id: "rev_8", businessId: "biz_carmel", userId: "usr_seed_omar", stars: 5, body: "Warm hummus, fast counter, market energy all around." },
   { id: "rev_9", businessId: "biz_shakespeare", userId: "usr_seed_lea", stars: 5, body: "Tiny, charming, and the upstairs reading nook is quiet." },
   { id: "rev_10", businessId: "biz_icebergs", userId: "usr_seed_jonas", stars: 4, body: "Pool was open, wind picked up after lunch." },
-  { id: "rev_11", businessId: "biz_plaza", userId: "usr_seed_noah", stars: 4, body: "Lobby is gorgeous. Fifth Avenue entrance was busy." },
   { id: "rev_12", businessId: "biz_shibuya_sky", userId: "usr_seed_aiko", stars: 4, body: "Best rain view of the scramble if you can get a window seat." },
 ];
 
@@ -343,6 +342,7 @@ export async function ensureSeeded() {
   await ensureTierExamples();
   await ensureReviewExamples();
   await ensureVenueCatalog();
+  await clearSeededHotelRatings();
   await refreshSeedExpiry();
 }
 
@@ -940,6 +940,14 @@ async function ensureVenueCatalog() {
       ],
     );
   }
+}
+
+async function clearSeededHotelRatings() {
+  await sql(
+    `delete from reviews
+     where user_id like 'usr_seed_%'
+       and business_id in (select id from businesses where category = 'Hotels')`,
+  );
 }
 
 async function refreshSeedExpiry() {
