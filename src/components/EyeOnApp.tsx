@@ -23,6 +23,14 @@ function isCatalogHotel(business: Business) {
   return business.category === "Hotels" && /^biz_(plaza|hotel_|osm_)/.test(business.id);
 }
 
+function isCatalogRestaurant(business: Business) {
+  return business.category === "Restaurants" && /^biz_(ichiran|katz|carmel|miznon|claro|machneyuda|douzan|pescado|peter_luger|septime|dishoom|disfrutar|rest_)/.test(business.id);
+}
+
+function isUnratedPlace(business: Business) {
+  return (business.category === "Hotels" || business.category === "Restaurants") && business.reviewCount === 0;
+}
+
 type Tab = "map" | "requests" | "businesses" | "wallet";
 type MapFilter = "none" | "all" | "requests" | "businesses";
 type MapChoice =
@@ -96,11 +104,14 @@ export default function EyeOnApp() {
   const [detail, setDetail] = useState<BusinessDetail | null>(null);
   const [hotelCatalog, setHotelCatalog] = useState<Business[]>([]);
   const [hotelHint, setHotelHint] = useState(false);
+  const [restaurantCatalog, setRestaurantCatalog] = useState<Business[]>([]);
+  const [restaurantHint, setRestaurantHint] = useState(false);
   const [viewport, setViewport] = useState<MapViewport | null>(null);
   const eventId = useRef(0);
   const toastTimer = useRef(0);
   const placeLookup = useRef(0);
   const hotelLookup = useRef(0);
+  const restaurantLookup = useRef(0);
   const catalogRef = useRef<Business[]>([]);
 
   const showToast = (message: string) => {
@@ -149,8 +160,13 @@ export default function EyeOnApp() {
 
   const catalogBusinesses = useMemo(() => {
     const seen = new Set(businesses.map((item) => item.id));
-    return [...businesses, ...hotelCatalog.filter((item) => !seen.has(item.id))];
-  }, [businesses, hotelCatalog]);
+    const extras = [...hotelCatalog, ...restaurantCatalog].filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+    return [...businesses, ...extras];
+  }, [businesses, hotelCatalog, restaurantCatalog]);
   catalogRef.current = catalogBusinesses;
 
   const selectedRequest = sheet.kind === "request" ? requests.find((item) => item.id === sheet.id) ?? null : null;
@@ -169,6 +185,7 @@ export default function EyeOnApp() {
       .then((data) => {
         setDetail(data);
         setHotelCatalog((current) => current.map((hotel) => (hotel.id === data.business.id ? { ...hotel, ...data.business } : hotel)));
+        setRestaurantCatalog((current) => current.map((restaurant) => (restaurant.id === data.business.id ? { ...restaurant, ...data.business } : restaurant)));
       })
       .catch((err: Error) => {
         if (!local) showToast(err.message);
@@ -187,7 +204,7 @@ export default function EyeOnApp() {
 
   const visibleBusinesses = useMemo(() => {
     const q = bizQuery.trim().toLowerCase();
-    const source = bizCategory === "Hotels" || bizCategory === "All" ? catalogBusinesses : businesses;
+    const source = bizCategory === "Hotels" || bizCategory === "Restaurants" || bizCategory === "All" ? catalogBusinesses : businesses;
     return source.filter((item) => {
       const matchesCategory = bizCategory === "All" || item.category === bizCategory;
       const hay = `${item.name} ${item.city} ${item.category} ${item.address}`.toLowerCase();
@@ -203,15 +220,17 @@ export default function EyeOnApp() {
     const scoped =
       mapCategory === "Hotels"
         ? hotelCatalog
-        : mapCategory === "All"
-          ? businesses
-          : businesses.filter((item) => item.category === mapCategory);
+        : mapCategory === "Restaurants"
+          ? restaurantCatalog
+          : mapCategory === "All"
+            ? businesses
+            : businesses.filter((item) => item.category === mapCategory);
     if (sheet.kind === "business" && !scoped.some((item) => item.id === sheet.id)) {
       const selected = catalogBusinesses.find((item) => item.id === sheet.id);
       if (selected) return [...scoped, selected];
     }
     return scoped;
-  }, [businesses, catalogBusinesses, hotelCatalog, mapCategory, sheet]);
+  }, [businesses, catalogBusinesses, hotelCatalog, restaurantCatalog, mapCategory, sheet]);
 
   useEffect(() => {
     if (mapChoice.kind !== "category" || mapChoice.category !== "Hotels") {
@@ -259,6 +278,57 @@ export default function EyeOnApp() {
         .catch(() => {
           if (lookup !== hotelLookup.current) return;
           setHotelHint(viewport.zoom < 11);
+        });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [mapChoice, viewport, locale]);
+
+  useEffect(() => {
+    if (mapChoice.kind !== "category" || mapChoice.category !== "Restaurants") {
+      setRestaurantHint(false);
+      return;
+    }
+    if (!viewport) return;
+    setRestaurantHint(viewport.zoom < 11);
+    const lookup = ++restaurantLookup.current;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({
+        south: String(viewport.south),
+        west: String(viewport.west),
+        north: String(viewport.north),
+        east: String(viewport.east),
+        zoom: String(viewport.zoom),
+        lang: locale,
+      });
+      if (viewport.zoom >= 11) {
+        api<{ restaurants: Business[] }>(`/api/restaurants?south=${viewport.south}&west=${viewport.west}&north=${viewport.north}&east=${viewport.east}&zoom=3&lang=${locale}`)
+          .then((data) => {
+            if (lookup !== restaurantLookup.current) return;
+            setRestaurantCatalog((current) => (current.length ? current : data.restaurants));
+          })
+          .catch(() => undefined);
+      }
+      const applyRestaurants = (data: { restaurants: Business[]; zoomHint: boolean }) => {
+        if (lookup !== restaurantLookup.current) return;
+        setRestaurantCatalog(data.restaurants.map((restaurant) => ({ ...restaurant, avgRating: restaurant.reviewCount ? restaurant.avgRating : 0, reviewCount: restaurant.reviewCount || 0 })));
+        setRestaurantHint(viewport.zoom < 11);
+      };
+      api<{ restaurants: Business[]; zoomHint: boolean }>(`/api/restaurants?${params}`)
+        .then(async (data) => {
+          if (lookup !== restaurantLookup.current) return;
+          const osmCount = data.restaurants.filter((restaurant) => restaurant.id.startsWith("biz_rest_osm_")).length;
+          if (viewport.zoom >= 11 && osmCount < 12) {
+            await new Promise((resolve) => window.setTimeout(resolve, 700));
+            if (lookup !== restaurantLookup.current) return;
+            const retry = await api<{ restaurants: Business[]; zoomHint: boolean }>(`/api/restaurants?${params}`).catch(() => data);
+            applyRestaurants(retry.restaurants.filter((restaurant) => restaurant.id.startsWith("biz_rest_osm_")).length >= osmCount ? retry : data);
+            return;
+          }
+          applyRestaurants(data);
+        })
+        .catch(() => {
+          if (lookup !== restaurantLookup.current) return;
+          setRestaurantHint(viewport.zoom < 11);
         });
     }, 350);
     return () => window.clearTimeout(timer);
@@ -359,6 +429,16 @@ export default function EyeOnApp() {
     await refresh();
   }
 
+  async function persistRestaurantIfNeeded(business: Business) {
+    if (!isCatalogRestaurant(business) || businesses.some((item) => item.id === business.id)) return;
+    await api("/api/restaurants", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ restaurant: business }),
+    });
+    await refresh();
+  }
+
   const sheetOpen = (tab !== "map" || sheet.kind !== "none") && !sheetCollapsed;
 
   const panel = (
@@ -415,6 +495,7 @@ export default function EyeOnApp() {
         setSheet({ kind: "create-request" });
         setFlyTo({ lat: business.lat, lng: business.lng, zoom: 15 });
         void persistHotelIfNeeded(business).catch(() => undefined);
+        void persistRestaurantIfNeeded(business).catch(() => undefined);
       }}
       linkedBusinessId={
         sheet.kind === "create-request" && draftPin
@@ -564,6 +645,10 @@ export default function EyeOnApp() {
 
       {hotelHint && mapChoice.kind === "category" && mapChoice.category === "Hotels" && !pinDropActive && (
         <div className="hotel-hint" role="status">{t("hotelZoomHint")}</div>
+      )}
+
+      {restaurantHint && mapChoice.kind === "category" && mapChoice.category === "Restaurants" && !pinDropActive && (
+        <div className="hotel-hint" role="status">{t("restaurantZoomHint")}</div>
       )}
 
       <aside className="sidebar">
@@ -781,9 +866,9 @@ function BusinessList(props: Parameters<typeof Panel>[0]) {
         <button key={item.id} className="card" style={{ width: "100%", textAlign: "start", color: "inherit" }} onClick={() => props.onOpenBusiness(item.id)}>
           <div className="spread">
             <strong>{item.name}</strong>
-            <span className="stars" dir="ltr">{item.reviewCount ? `${item.avgRating.toFixed(1)} ★` : item.category === "Hotels" ? t("noHotelRating") : t("newBusiness")}</span>
+            <span className="stars" dir="ltr">{item.reviewCount ? `${item.avgRating.toFixed(1)} ★` : isUnratedPlace(item) ? t("noHotelRating") : t("newBusiness")}</span>
           </div>
-          <div className="muted">{categoryLabel(locale, item.category)} · {item.city}{item.reviewCount ? ` · ${item.reviewCount} ${t("reviewsCount")}` : item.category === "Hotels" ? "" : ` · ${item.reviewCount} ${t("reviewsCount")}`}</div>
+          <div className="muted">{categoryLabel(locale, item.category)} · {item.city}{item.reviewCount ? ` · ${item.reviewCount} ${t("reviewsCount")}` : isUnratedPlace(item) ? "" : ` · ${item.reviewCount} ${t("reviewsCount")}`}</div>
         </button>
       ))}
     </div>
@@ -841,7 +926,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           ? null
           : pickedBusinessId ?? props.linkedBusinessId
         : props.linkedBusinessId;
-      const linkedHotel = props.allBusinesses.find((item) => item.id === linkedId) ?? null;
+      const linkedPlace = props.allBusinesses.find((item) => item.id === linkedId) ?? null;
       const data = await api<{ me: UserPublic }>("/api/requests", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -856,7 +941,8 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           businessId: linkedId,
           businessName: reviewRequest ? typedBusinessName || linkedBusiness?.name || null : null,
           city: props.cityGuess,
-          hotel: linkedHotel && linkedHotel.category === "Hotels" ? linkedHotel : null,
+          hotel: linkedPlace && linkedPlace.category === "Hotels" ? linkedPlace : null,
+          restaurant: linkedPlace && linkedPlace.category === "Restaurants" ? linkedPlace : null,
         }),
       });
       props.onMe(data.me);
@@ -1349,19 +1435,25 @@ function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
   const [stars, setStars] = useState(5);
   const [body, setBody] = useState("");
   if (!business) return null;
+  const current = business;
 
   async function rate() {
     try {
-      await api(`/api/businesses/${business!.id}/reviews`, {
+      await api(`/api/businesses/${current.id}/reviews`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ stars, body, hotel: business }),
+        body: JSON.stringify({
+          stars,
+          body,
+          hotel: current.category === "Hotels" ? current : null,
+          restaurant: current.category === "Restaurants" ? current : null,
+        }),
       });
-      const detail = await api<BusinessDetail>(`/api/businesses/${business!.id}`);
+      const detail = await api<BusinessDetail>(`/api/businesses/${current.id}`);
       await props.onRefresh();
       props.onToast(t("ratingSaved"));
       setBody("");
-      props.onOpenBusiness(business!.id);
+      props.onOpenBusiness(current.id);
       void detail;
     } catch (err) {
       props.onToast(err instanceof Error ? err.message : t("couldNotRate"));
@@ -1376,7 +1468,7 @@ function BusinessDetailView(props: Parameters<typeof Panel>[0]) {
       </div>
       <div className="muted">{categoryLabel(locale, business.category)} · {business.address === business.city ? business.city : `${business.address}, ${business.city}`}</div>
       <div className="stars">
-        {business.reviewCount ? <span dir="ltr">{business.avgRating.toFixed(1)} ★ · {business.reviewCount} {t("reviewsCount")}</span> : business.category === "Hotels" ? t("noHotelRating") : t("noRatings")}
+        {business.reviewCount ? <span dir="ltr">{business.avgRating.toFixed(1)} ★ · {business.reviewCount} {t("reviewsCount")}</span> : isUnratedPlace(business) ? t("noHotelRating") : t("noRatings")}
       </div>
       <p>{business.description}</p>
       <div className="row" style={{ flexWrap: "wrap" }}>

@@ -8,6 +8,7 @@ import { asNumber, cleanText, haversineKm, newId, validLatLng } from "@/lib/vali
 import { emitEvent } from "@/lib/events";
 import { EXPIRY_OPTIONS, isRequestType, mediaKindFor, priceForType } from "@/lib/types";
 import { ensureHotelPersisted } from "@/lib/hotels";
+import { ensureRestaurantPersisted } from "@/lib/restaurants";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,9 @@ export async function POST(request: Request) {
   const mediaKind = mediaKindFor(requestType);
   if (!expiry) return error("Pick an expiration window");
   if (businessId && !(await getBusiness(businessId))) {
-    const saved = await ensureHotelPersisted(businessId, body?.hotel, user.id);
+    const saved =
+      (await ensureHotelPersisted(businessId, body?.hotel, user.id)) ??
+      (await ensureRestaurantPersisted(businessId, body?.restaurant ?? body?.hotel, user.id));
     if (!saved) return error("That business was not found", 404);
   }
   if (requestType === "business_review") {

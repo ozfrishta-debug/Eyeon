@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { fetchOverpassElements, type OverpassElement } from "./overpass";
 import { getBusiness } from "./queries";
 import type { Business } from "./types";
 import { asNumber, validLatLng } from "./validate";
@@ -39,13 +40,6 @@ type CuratedHotel = {
 const LOCAL_ZOOM = 11;
 const HOTEL_CAP = 180;
 const CACHE_TTL_MS = 10 * 60_000;
-const OVERPASS_TIMEOUT_MS = 15_000;
-const USER_AGENT = "SpotPeek/1.0 (hotel map; https://eyeon.apps.grok.bot)";
-const OVERPASS_HOSTS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-] as const;
 
 const cache = new Map<string, { at: number; ttl: number; hotels: Business[]; zoomHint: boolean }>();
 
@@ -217,48 +211,12 @@ async function fetchOverpassHotels(query: HotelQuery): Promise<Business[]> {
 );
 out center tags ${HOTEL_CAP + 40};`;
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const hosts = OVERPASS_HOSTS.map((host) => queryOverpassHost(host, overpass, query.lang));
-    try {
-      return await Promise.any(hosts);
-    } catch {
-      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 400));
-    }
-  }
-  return [];
-}
-
-async function queryOverpassHost(host: string, overpass: string, lang: HotelLang): Promise<Business[]> {
-  const response = await fetch(host, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-      "User-Agent": USER_AGENT,
-    },
-    body: new URLSearchParams({ data: overpass }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(OVERPASS_TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error("Overpass unavailable");
-  const text = await response.text();
-  if (!text.trim().startsWith("{")) throw new Error("Overpass unavailable");
-  const data = JSON.parse(text) as { elements?: OverpassElement[] };
-  const hotels = (data.elements ?? [])
-    .map((element) => overpassToBusiness(element, lang))
+  const elements = await fetchOverpassElements(overpass);
+  const hotels = elements
+    .map((element) => overpassToBusiness(element, query.lang))
     .filter((hotel): hotel is Business => hotel != null);
-  if (!hotels.length) throw new Error("Overpass empty");
   return dedupe(hotels).slice(0, HOTEL_CAP);
 }
-
-type OverpassElement = {
-  type?: string;
-  id?: number;
-  lat?: number;
-  lon?: number;
-  center?: { lat?: number; lon?: number };
-  tags?: Record<string, string>;
-};
 
 function overpassToBusiness(element: OverpassElement, lang: HotelLang): Business | null {
   const tags = element.tags ?? {};

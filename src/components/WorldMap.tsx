@@ -247,10 +247,10 @@ export default function WorldMap({
       for (const business of businesses) {
         const selected = business.id === selectedBusinessId;
         if (filter !== "all" && filter !== "businesses" && !selected) continue;
-        const unratedHotel = business.category === "Hotels" && business.reviewCount === 0;
-        const rating = business.reviewCount ? business.avgRating.toFixed(1) : unratedHotel ? "" : t(locale, "newBusiness");
+        const unratedPlace = (business.category === "Hotels" || business.category === "Restaurants") && business.reviewCount === 0;
+        const rating = business.reviewCount ? business.avgRating.toFixed(1) : unratedPlace ? "" : t(locale, "newBusiness");
         const compactPin = compact && !selected;
-        const iconOnly = compactPin || unratedHotel;
+        const iconOnly = compactPin || unratedPlace;
         const icon = L.divIcon({
           className: "pin-wrap",
           html: iconOnly

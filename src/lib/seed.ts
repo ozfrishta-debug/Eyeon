@@ -343,6 +343,7 @@ export async function ensureSeeded() {
   await ensureReviewExamples();
   await ensureVenueCatalog();
   await clearSeededHotelRatings();
+  await clearSeededRestaurantRatings();
   await refreshSeedExpiry();
 }
 
@@ -947,6 +948,14 @@ async function clearSeededHotelRatings() {
     `delete from reviews
      where user_id like 'usr_seed_%'
        and business_id in (select id from businesses where category = 'Hotels')`,
+  );
+}
+
+async function clearSeededRestaurantRatings() {
+  await sql(
+    `delete from reviews
+     where user_id like 'usr_seed_%'
+       and business_id in (select id from businesses where category = 'Restaurants')`,
   );
 }
 
