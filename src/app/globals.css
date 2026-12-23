@@ -485,10 +485,11 @@ html[lang="he"] .demo-pill {
 .search-banner {
   position: absolute;
   z-index: 1200;
-  top: 118px;
+  top: 248px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   max-width: min(520px, calc(100% - 24px));
@@ -500,10 +501,9 @@ html[lang="he"] .demo-pill {
 }
 
 .search-banner span {
+  flex: 1 1 100%;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
 }
 
 .search-banner button {
@@ -852,7 +852,7 @@ video.photo-hero {
   .search-box { padding: 9px 12px; border-radius: 14px; min-height: 40px; }
   .search-go { min-height: 40px; border-radius: 14px; }
   .search-banner {
-    top: calc(154px + env(safe-area-inset-top));
+    top: calc(198px + env(safe-area-inset-top));
     max-width: calc(100% - 20px);
   }
   .mobile-filter-row {

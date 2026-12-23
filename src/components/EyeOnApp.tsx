@@ -114,6 +114,7 @@ export default function EyeOnApp() {
   const toastTimer = useRef(0);
   const placeLookup = useRef(0);
   const searchLookup = useRef(0);
+  const skipSearch = useRef(false);
   const hotelLookup = useRef(0);
   const restaurantLookup = useRef(0);
   const catalogRef = useRef<Business[]>([]);
@@ -195,6 +196,10 @@ export default function EyeOnApp() {
       setResults([]);
       setSearching(false);
       setSearchMiss(false);
+      return;
+    }
+    if (skipSearch.current) {
+      skipSearch.current = false;
       return;
     }
     const timer = window.setTimeout(() => {
@@ -411,6 +416,7 @@ export default function EyeOnApp() {
   function chooseAddress(hit: { label: string; lat: number; lng: number; zoom: number }) {
     setResults([]);
     setSearchMiss(false);
+    skipSearch.current = true;
     setQuery(hit.label.split(",")[0] ?? hit.label);
     setSearchPin({ lat: hit.lat, lng: hit.lng, label: hit.label, zoom: hit.zoom });
     setFlyTo({ lat: hit.lat, lng: hit.lng, zoom: hit.zoom });

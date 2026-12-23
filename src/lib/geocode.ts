@@ -81,7 +81,7 @@ async function nominatimSearch(query: string, lang: GeocodeLang): Promise<Geocod
   if (!Array.isArray(data)) return [];
   return dedupe(
     data
-      .map((item) => nominatimHit(item, lang))
+      .map((item) => nominatimHit(item))
       .filter((item): item is GeocodeHit => item != null),
   );
 }
@@ -99,7 +99,7 @@ async function nominatimReverse(lat: number, lng: number, lang: GeocodeLang) {
     });
   const data = await fetchJson(url, lang, 7000);
   if (!data || typeof data !== "object") return null;
-  const hit = nominatimHit({ ...(data as Record<string, unknown>), lat: String(lat), lon: String(lng) }, lang);
+  const hit = nominatimHit({ ...(data as Record<string, unknown>), lat: String(lat), lon: String(lng) });
   if (!hit) return null;
   const address = ((data as { address?: Record<string, string> }).address ?? {}) as Record<string, string>;
   const city = address.city || address.town || address.village || address.municipality || address.suburb || "";
@@ -179,7 +179,7 @@ async function fetchJson(url: string, lang: GeocodeLang, timeoutMs: number): Pro
   }
 }
 
-function nominatimHit(value: unknown, lang: GeocodeLang): GeocodeHit | null {
+function nominatimHit(value: unknown): GeocodeHit | null {
   if (!value || typeof value !== "object") return null;
   const item = value as {
     display_name?: string;
