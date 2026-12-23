@@ -22,7 +22,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     applyLocale(locale);
-    const expected = locale === "he" ? "EyeOn — תמונות וביקורות חיות מכל מקום" : "EyeOn — Live photos and reviews from anywhere";
+    const expected = locale === "he" ? "SpotPeek — תמונות וביקורות חיות מכל מקום" : "SpotPeek — Live photos and reviews from anywhere";
     const syncTitle = () => {
       if (document.title !== expected) document.title = expected;
     };

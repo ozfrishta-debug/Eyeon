@@ -55,7 +55,7 @@ async function nominatim(path: string) {
   const response = await fetch(`${NOMINATIM}${path}`, {
     headers: {
       Accept: "application/json",
-      "User-Agent": "EyeOn/1.0 (demo photo-request app)",
+      "User-Agent": "SpotPeek/1.0 (demo photo-request app)",
       "Accept-Language": "en",
     },
     cache: "no-store",

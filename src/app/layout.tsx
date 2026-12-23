@@ -19,11 +19,11 @@ const heebo = Heebo({
 });
 
 export const metadata: Metadata = {
-  title: "EyeOn — תמונות וביקורות חיות מכל מקום",
+  title: "SpotPeek — תמונות וביקורות חיות מכל מקום",
   description: "בקשו תמונות, סרטונים וביקורות חיות מכל מקום, ומלאו בקשות קרובות.",
-  applicationName: "EyeOn",
+  applicationName: "SpotPeek",
   appleWebApp: {
-    title: "EyeOn",
+    title: "SpotPeek",
     capable: true,
   },
 };
@@ -34,10 +34,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var l=localStorage.getItem("eyeon_lang");if(l!=="en")l="he";document.documentElement.lang=l;document.documentElement.dir=l==="he"?"rtl":"ltr";document.title=l==="he"?"EyeOn — תמונות וביקורות חיות מכל מקום":"EyeOn — Live photos and reviews from anywhere";}catch(e){}`,
+            __html: `try{var l=localStorage.getItem("eyeon_lang");if(l!=="en")l="he";document.documentElement.lang=l;document.documentElement.dir=l==="he"?"rtl":"ltr";document.title=l==="he"?"SpotPeek — תמונות וביקורות חיות מכל מקום":"SpotPeek — Live photos and reviews from anywhere";}catch(e){}`,
           }}
         />
-        <meta property="og:title" content="EyeOn" />
+        <meta property="og:title" content="SpotPeek" />
         <meta property="og:image" content="/og.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
         <meta property="og:image:width" content="1200" />

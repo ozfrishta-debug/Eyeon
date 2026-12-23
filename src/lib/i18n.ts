@@ -22,7 +22,7 @@ export function applyLocale(locale: Locale) {
   const root = document.documentElement;
   root.lang = locale;
   root.dir = locale === "he" ? "rtl" : "ltr";
-  document.title = locale === "he" ? "EyeOn — תמונות וביקורות חיות מכל מקום" : "EyeOn — Live photos and reviews from anywhere";
+  document.title = locale === "he" ? "SpotPeek — תמונות וביקורות חיות מכל מקום" : "SpotPeek — Live photos and reviews from anywhere";
   try {
     window.localStorage.setItem(LOCALE_KEY, locale);
   } catch {

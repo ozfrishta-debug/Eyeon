@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "EyeOn",
-    short_name: "EyeOn",
+    name: "SpotPeek",
+    short_name: "SpotPeek",
     description: "בקשו תמונות, סרטונים וביקורות חיות מכל מקום, ומלאו בקשות קרובות.",
     start_url: "/",
     display: "standalone",

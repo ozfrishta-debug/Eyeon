@@ -327,7 +327,7 @@ export default function EyeOnApp() {
             <circle cx="16" cy="13.2" r="2.15" fill="#f4efe6" />
             <circle cx="16.7" cy="12.55" r="0.65" fill="#ff7a45" />
           </svg>
-          <strong>EyeOn</strong>
+          <strong>SpotPeek</strong>
           <span className="demo-pill">{t("demoMode")}</span>
         </div>
         <button
@@ -815,11 +815,11 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
 }
 
 function mediaFilename(blob: Blob, isVideo: boolean) {
-  if (!isVideo) return "eyeon.jpg";
+  if (!isVideo) return "spotpeek.jpg";
   if (blob instanceof File && blob.name) return blob.name;
-  if (blob.type.includes("mp4")) return "eyeon.mp4";
-  if (blob.type.includes("quicktime")) return "eyeon.mov";
-  return "eyeon.webm";
+  if (blob.type.includes("mp4")) return "spotpeek.mp4";
+  if (blob.type.includes("quicktime")) return "spotpeek.mov";
+  return "spotpeek.webm";
 }
 
 function MediaView({ request, compact = false }: { request: PhotoRequest; compact?: boolean }) {
