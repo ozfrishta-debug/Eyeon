@@ -513,6 +513,7 @@ html[lang="he"] .demo-pill {
 
 .search-icon-btn {
   position: absolute;
+  z-index: 2;
   inset-inline-start: 4px;
   top: 50%;
   transform: translateY(-50%);
