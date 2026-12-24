@@ -34,7 +34,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var l=localStorage.getItem("eyeon_lang");if(l!=="en")l="he";document.documentElement.lang=l;document.documentElement.dir=l==="he"?"rtl":"ltr";document.title=l==="he"?"SpotPeek — תמונות וביקורות חיות מכל מקום":"SpotPeek — Live photos and reviews from anywhere";}catch(e){}`,
+            __html: `try{localStorage.removeItem("eyeon_lang");document.documentElement.lang="he";document.documentElement.dir="rtl";document.title="SpotPeek — תמונות וביקורות חיות מכל מקום";}catch(e){}`,
           }}
         />
         <meta property="og:title" content="SpotPeek" />

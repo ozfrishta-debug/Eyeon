@@ -11,22 +11,22 @@ export function isLocale(value: unknown): value is Locale {
 export function readStoredLocale(): Locale {
   if (typeof window === "undefined") return "he";
   try {
-    const stored = window.localStorage.getItem(LOCALE_KEY);
-    return stored === "en" ? "en" : "he";
+    window.localStorage.removeItem(LOCALE_KEY);
   } catch {
-    return "he";
+    // Ignore private-mode storage failures and keep Hebrew.
   }
+  return "he";
 }
 
-export function applyLocale(locale: Locale) {
+export function applyLocale() {
   const root = document.documentElement;
-  root.lang = locale;
-  root.dir = locale === "he" ? "rtl" : "ltr";
-  document.title = locale === "he" ? "SpotPeek — תמונות וביקורות חיות מכל מקום" : "SpotPeek — Live photos and reviews from anywhere";
+  root.lang = "he";
+  root.dir = "rtl";
+  document.title = "SpotPeek — תמונות וביקורות חיות מכל מקום";
   try {
-    window.localStorage.setItem(LOCALE_KEY, locale);
+    window.localStorage.removeItem(LOCALE_KEY);
   } catch {
-    // Ignore private-mode storage failures and keep the in-memory choice.
+    // Ignore private-mode storage failures and keep Hebrew.
   }
 }
 

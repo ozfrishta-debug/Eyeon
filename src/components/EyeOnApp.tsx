@@ -76,7 +76,7 @@ type BusinessDetail = {
 };
 
 export default function EyeOnApp() {
-  const { locale, setLocale, t } = useI18n();
+  const { locale, t } = useI18n();
   const [me, setMe] = useState<UserPublic | null>(null);
   const [requests, setRequests] = useState<PhotoRequest[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -818,39 +818,6 @@ export default function EyeOnApp() {
         onViewport={setViewport}
       />
 
-      <header className="topbar">
-        <div className="brand">
-          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M16 28.2S7.2 20.4 7.2 13.6a8.8 8.8 0 1 1 17.6 0C24.8 20.4 16 28.2 16 28.2Z" fill="#ff7a45" />
-            <ellipse cx="16" cy="13.2" rx="5.6" ry="3.7" fill="#10141c" />
-            <circle cx="16" cy="13.2" r="2.15" fill="#f4efe6" />
-            <circle cx="16.7" cy="12.55" r="0.65" fill="#ff7a45" />
-          </svg>
-          <strong>SpotPeek</strong>
-          <span className="demo-pill">{t("demoMode")}</span>
-        </div>
-        <button
-          className="lang-switch"
-          type="button"
-          aria-label={t("language")}
-          onClick={() => setLocale(locale === "he" ? "en" : "he")}
-        >
-          <span className={`lang-full ${locale === "he" ? "active" : ""}`}>עברית</span>
-          <span className={`lang-short ${locale === "he" ? "active" : ""}`}>עב</span>
-          <span aria-hidden="true">/</span>
-          <span className={locale === "en" ? "active" : ""}>EN</span>
-        </button>
-        <button className="wallet-chip" dir="ltr" onClick={() => {
-          setFabOpen(false);
-          setPinDropActive(false);
-          setTab("wallet");
-          setSheet({ kind: "wallet" });
-          setSheetCollapsed(false);
-        }}>
-          {me ? money(me.walletCents, true) : "…"}
-        </button>
-      </header>
-
       <div className="search-wrap">
         <div className="search-box-row">
           <input
@@ -903,40 +870,7 @@ export default function EyeOnApp() {
         )}
       </div>
 
-      <div className="filter-row">
-        {(["all", "requests", "businesses"] as const).map((item) => (
-          <button
-            key={item}
-            className={`chip ${mapChoice.kind === item ? "active" : ""}`}
-            onClick={() => chooseMap({ kind: item })}
-          >
-            {item === "all" ? t("all") : item === "requests" ? t("requests") : t("businesses")}
-          </button>
-        ))}
-      </div>
-
-      <div className="category-row">
-        {["All", ...CATEGORIES].map((item) => (
-          <button
-            key={item}
-            className={`chip ${mapChoice.kind === "category" && mapChoice.category === item ? "active" : ""}`}
-            onClick={() => chooseCategory(item)}
-          >
-            {categoryLabel(locale, item)}
-          </button>
-        ))}
-      </div>
-
-      <div className="mode-row">
-        <button className={`chip ${pinMode === "request" ? "active" : ""}`} onClick={() => startRequestPicker()}>
-          {t("tapMapRequest")}
-        </button>
-        <button className={`chip ${pinMode === "business" ? "active" : ""}`} onClick={() => setPinMode("business")}>
-          {t("tapMapBusiness")}
-        </button>
-      </div>
-
-      <div className="mobile-filter-row">
+      <div className="home-filter-row">
         <button className={`chip ${mapChoice.kind === "all" ? "active" : ""}`} onClick={() => chooseMap({ kind: "all" })}>
           {t("all")}
         </button>
@@ -997,13 +931,10 @@ export default function EyeOnApp() {
             <div className="muted">{t("signedInAs")}</div>
             <strong>{me?.displayName ?? "…"}</strong>
           </div>
-          <div className="demo-pill">{t("demoWallet")} {me ? money(me.walletCents, true) : ""}</div>
         </div>
         <div className="desktop-actions">
           <button className="primary" onClick={() => startRequestPicker()}>{t("requestMedia")}</button>
-          <button className="ghost" onClick={() => { setPinMode("business"); setSheet({ kind: "list" }); setTab("businesses"); }}>
-            {t("businesses")}
-          </button>
+          <button className="ghost" onClick={() => startPinDrop("business")}>{t("fabAddBusiness")}</button>
           <button className="ghost" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); }}>{t("wallet")}</button>
         </div>
         <div className="row" style={{ marginBottom: 10 }}>

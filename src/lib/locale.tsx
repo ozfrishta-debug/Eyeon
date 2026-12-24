@@ -15,14 +15,14 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("he");
 
   useEffect(() => {
-    const stored = readStoredLocale();
-    setLocaleState(stored);
-    applyLocale(stored);
+    readStoredLocale();
+    setLocaleState("he");
+    applyLocale();
   }, []);
 
   useEffect(() => {
-    applyLocale(locale);
-    const expected = locale === "he" ? "SpotPeek — תמונות וביקורות חיות מכל מקום" : "SpotPeek — Live photos and reviews from anywhere";
+    applyLocale();
+    const expected = "SpotPeek — תמונות וביקורות חיות מכל מקום";
     const syncTitle = () => {
       if (document.title !== expected) document.title = expected;
     };
@@ -40,11 +40,11 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<LocaleContextValue>(
     () => ({
       locale,
-      setLocale: (next) => {
-        setLocaleState(next);
-        applyLocale(next);
+      setLocale: () => {
+        setLocaleState("he");
+        applyLocale();
       },
-      t: (key) => t(locale, key),
+      t: (key) => t("he", key),
     }),
     [locale],
   );
