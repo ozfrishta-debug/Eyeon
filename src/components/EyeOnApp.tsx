@@ -819,7 +819,13 @@ export default function EyeOnApp() {
       />
 
       <div className="search-wrap">
-        <div className="search-box-row">
+        <div className="search-field">
+          <button className="search-icon-btn" type="button" aria-label={t("searchAction")} onClick={() => void submitSearch()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16.2 16.2 20 20" />
+            </svg>
+          </button>
           <input
             className="search-box"
             value={query}
@@ -837,9 +843,6 @@ export default function EyeOnApp() {
               }
             }}
           />
-          <button className="search-go" type="button" onClick={() => void submitSearch()}>
-            {t("searchAction")}
-          </button>
         </div>
         {searchOpen && (results.length > 0 || localHits.length > 0 || searching || searchMiss) && query.trim().length >= 2 && (
           <div className="search-results">
