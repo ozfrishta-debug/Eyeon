@@ -300,7 +300,8 @@ async function normalizeLegacyRequests() {
      where request_type = 'paid_video'
        and status = 'open'
        and photographer_id is null
-       and bounty_cents <> 100`,
+       and bounty_cents <> 100
+       and (spots_json is null or spots_json not like '[{%},{%')`,
   );
   await sql(`update requests set business_id = null where business_id is not null`);
 }

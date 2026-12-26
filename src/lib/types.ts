@@ -39,6 +39,7 @@ export type PhotoRequest = {
   capturedAt: string | null;
   extraTipCents: number;
   headingDeg: number | null;
+  spots?: Array<{ lat: number; lng: number; headingDeg: number | null }>;
 };
 
 export type LedgerEntry = {
@@ -93,9 +94,10 @@ export function defaultCustomCents(type: RequestType) {
   return null;
 }
 
-export function priceForType(type: RequestType, customCents: number | null): number | null {
+export function priceForType(type: RequestType, customCents: number | null, spotCount = 1): number | null {
+  const count = Number.isInteger(spotCount) && spotCount > 0 ? spotCount : 1;
   if (type === "free_photo" || type === "free_video") return 0;
-  if (type === "paid_photo_1" || type === "paid_video") return 100;
+  if (type === "paid_photo_1" || type === "paid_video") return 100 * count;
   if (
     customCents == null ||
     !Number.isInteger(customCents) ||

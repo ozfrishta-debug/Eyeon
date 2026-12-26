@@ -8,7 +8,9 @@ import { api, compressImage, formatStamp, money } from "@/lib/format";
 import { expiryLabel, ledgerLabel, localizedBadge, requestTypeCopy, statusLabel, timeAgoLabel, timeLeftLabel } from "@/lib/i18n";
 import { headingLabel } from "@/lib/heading";
 import { useI18n } from "@/lib/locale";
+import { MAX_SHOT_SPOTS, requestSpots, type ShotSpot } from "@/lib/spots";
 import { validLatLng } from "@/lib/validate";
+import type { PickerMarker } from "./WorldMap";
 
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
 
@@ -57,11 +59,13 @@ export default function EyeOnApp() {
   const [locating, setLocating] = useState(false);
   const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [draftPin, setDraftPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [draftSpots, setDraftSpots] = useState<ShotSpot[]>([]);
   const [placeName, setPlaceName] = useState("");
   const [requestPicker, setRequestPicker] = useState(false);
-  const [pickerPin, setPickerPin] = useState<{ lat: number; lng: number } | null>(null);
-  const [pickerHeading, setPickerHeading] = useState(0);
+  const [pickerMarkers, setPickerMarkers] = useState<PickerMarker[]>([]);
+  const [activePickerId, setActivePickerId] = useState<string | null>(null);
   const [draftHeading, setDraftHeading] = useState<number | null>(null);
+  const pickerSeq = useRef(1);
   const [pickerResumeForm, setPickerResumeForm] = useState(false);
   const [pickerLabel, setPickerLabel] = useState("");
   const [pickerLooking, setPickerLooking] = useState(false);
@@ -291,32 +295,99 @@ export default function EyeOnApp() {
       });
   }
 
-  function moveRequestPicker(lat: number, lng: number, placeName?: string) {
-    setPickerPin({ lat, lng });
+  const activePicker = pickerMarkers.find((item) => item.id === activePickerId) ?? pickerMarkers[0] ?? null;
+  const pickerPin = activePicker ? { lat: activePicker.lat, lng: activePicker.lng } : null;
+  const pickerHeading = activePicker?.heading ?? 0;
+
+  function nextPickerId() {
+    const id = `spot-${pickerSeq.current}`;
+    pickerSeq.current += 1;
+    return id;
+  }
+
+  function moveRequestPicker(id: string, lat: number, lng: number, placeName?: string) {
+    setActivePickerId(id);
+    setPickerMarkers((current) => current.map((item) => (item.id === id ? { ...item, lat, lng } : item)));
     lookupPickerPlace(lat, lng, placeName);
   }
 
   function startRequestPicker(
     at?: { lat: number; lng: number; label?: string },
-    options?: { heading?: number; resumeForm?: boolean },
+    options?: { heading?: number; resumeForm?: boolean; spots?: ShotSpot[] },
   ) {
+    const restored = options?.spots?.length
+      ? options.spots.map((spot) => ({
+          id: nextPickerId(),
+          lat: spot.lat,
+          lng: spot.lng,
+          heading: spot.headingDeg ?? 0,
+        }))
+      : null;
     const start: { lat: number; lng: number; label?: string } = at
       ?? (searchPin ? { lat: searchPin.lat, lng: searchPin.lng, label: searchPin.label } : null)
       ?? mapCenter();
+    const markers = restored ?? [{
+      id: nextPickerId(),
+      lat: start.lat,
+      lng: start.lng,
+      heading: options?.heading ?? 0,
+    }];
     setRequestPicker(true);
     setSheetCollapsed(true);
     setTab("map");
     setSheet({ kind: "none" });
-    setPickerPin({ lat: start.lat, lng: start.lng });
-    setPickerHeading(options?.heading ?? 0);
+    setPickerMarkers(markers);
+    setActivePickerId(markers[0]?.id ?? null);
     setPickerResumeForm(Boolean(options?.resumeForm));
-    lookupPickerPlace(start.lat, start.lng, start.label);
+    lookupPickerPlace(markers[0]?.lat ?? start.lat, markers[0]?.lng ?? start.lng, start.label);
+  }
+
+  function addRequestPicker() {
+    if (pickerMarkers.length >= MAX_SHOT_SPOTS) {
+      showToast(locale === "he" ? "אפשר עד 8 סמנים" : "You can add up to 8 markers");
+      return;
+    }
+    const base = activePicker ?? pickerMarkers[pickerMarkers.length - 1];
+    if (!base) return;
+    const zoom = Math.max(viewport?.zoom ?? 3, 15);
+    if ((viewport?.zoom ?? 3) < 15) setFlyTo({ lat: base.lat, lng: base.lng, zoom: 15 });
+    const metersPerPixel = (156543.03392 * Math.cos((base.lat * Math.PI) / 180)) / 2 ** zoom;
+    const meters = Math.min(220, 48 * metersPerPixel);
+    const angle = (pickerMarkers.length * 72 * Math.PI) / 180;
+    const lat = base.lat + (Math.cos(angle) * meters) / 111320;
+    const lng = base.lng + (Math.sin(angle) * meters) / (111320 * Math.max(0.2, Math.cos((base.lat * Math.PI) / 180)));
+    const marker: PickerMarker = {
+      id: nextPickerId(),
+      lat,
+      lng,
+      heading: base.heading,
+    };
+    setPickerMarkers((current) => [...current, marker]);
+    setActivePickerId(marker.id);
+    lookupPickerPlace(marker.lat, marker.lng);
+  }
+
+  function removeActivePicker() {
+    if (pickerMarkers.length < 2 || !activePicker) return;
+    const next = pickerMarkers.filter((item) => item.id !== activePicker.id);
+    setPickerMarkers(next);
+    setActivePickerId(next[Math.max(0, next.length - 1)]?.id ?? null);
+    const focus = next[Math.max(0, next.length - 1)];
+    if (focus) lookupPickerPlace(focus.lat, focus.lng);
+  }
+
+  function selectRequestPicker(id: string) {
+    const marker = pickerMarkers.find((item) => item.id === id);
+    if (!marker) return;
+    setActivePickerId(id);
+    lookupPickerPlace(marker.lat, marker.lng);
   }
 
   function cancelRequestPicker() {
     placeLookup.current += 1;
     setRequestPicker(false);
-    setPickerPin(null);
+    setPickerMarkers([]);
+    setActivePickerId(null);
     setPickerLabel("");
     setPickerLooking(false);
     if (pickerResumeForm && draftPin) {
@@ -327,10 +398,11 @@ export default function EyeOnApp() {
   }
 
   async function confirmRequestPicker() {
-    if (!pickerPin) return;
-    const point = pickerPin;
+    if (!pickerMarkers.length) return;
+    const spots = pickerMarkers.map((item) => ({ lat: item.lat, lng: item.lng, headingDeg: item.heading }));
+    const point = spots[0];
     let label = pickerLabel;
-    if (pickerLooking || !label) {
+    if (pickerLooking || !label || pickerMarkers.length > 1) {
       try {
         const data = await api<{ label: string; city: string }>(`/api/geocode?lat=${point.lat}&lng=${point.lng}&lang=${locale}`);
         label = data.label || label;
@@ -340,20 +412,41 @@ export default function EyeOnApp() {
     }
     placeLookup.current += 1;
     setDraftPin({ lat: point.lat, lng: point.lng });
-    setDraftHeading(pickerHeading);
+    setDraftSpots(spots);
+    setDraftHeading(point.headingDeg);
     setPlaceName(label || `${point.lat.toFixed(4)}, ${point.lng.toFixed(4)}`);
     setRequestPicker(false);
-    setPickerPin(null);
+    setPickerMarkers([]);
+    setActivePickerId(null);
     setPickerLooking(false);
     setPickerResumeForm(false);
     setSheet({ kind: "create-request" });
     setSheetCollapsed(false);
-    setFlyTo({ lat: point.lat, lng: point.lng, zoom: 16 });
+    flyToSpots(spots);
+  }
+
+  function flyToSpots(spots: Array<{ lat: number; lng: number }>) {
+    if (spots.length <= 1) {
+      const point = spots[0];
+      if (point) setFlyTo({ lat: point.lat, lng: point.lng, zoom: 16 });
+      return;
+    }
+    const lats = spots.map((spot) => spot.lat);
+    const lngs = spots.map((spot) => spot.lng);
+    const latSpan = Math.max(...lats) - Math.min(...lats);
+    const lngSpan = Math.max(...lngs) - Math.min(...lngs);
+    const span = Math.max(latSpan, lngSpan, 0.004);
+    const zoom = Math.max(13, Math.min(16, Math.floor(Math.log2(360 / span)) - 1));
+    setFlyTo({
+      lat: (Math.min(...lats) + Math.max(...lats)) / 2,
+      lng: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+      zoom,
+    });
   }
 
   function handleMapClick(lat: number, lng: number) {
     if (requestPicker) {
-      moveRequestPicker(lat, lng);
+      if (activePicker) moveRequestPicker(activePicker.id, lat, lng);
       return;
     }
     startRequestPicker({ lat, lng });
@@ -365,7 +458,7 @@ export default function EyeOnApp() {
     setSheetCollapsed(false);
     setSheet({ kind: "request", id });
     setTab("map");
-    if (item) setFlyTo({ lat: item.lat, lng: item.lng, zoom: 13 });
+    if (item) flyToSpots(requestSpots(item));
   }
 
   const sheetOpen = (tab !== "map" || sheet.kind !== "none") && !sheetCollapsed;
@@ -383,6 +476,7 @@ export default function EyeOnApp() {
       typeFilter={typeFilter}
       draftPin={draftPin}
       draftHeading={draftHeading}
+      draftSpots={draftSpots}
       placeName={placeName}
       onRequestFilter={setRequestFilter}
       onRequestSort={setRequestSort}
@@ -393,17 +487,26 @@ export default function EyeOnApp() {
         placeLookup.current += 1;
         setPlaceName(value);
       }}
-      onDraftHeading={setDraftHeading}
+      onDraftHeading={(value) => {
+        setDraftHeading(value);
+        setDraftSpots((current) => current.map((spot, index) => (
+          index === 0 || current.length === 1 ? { ...spot, headingDeg: value } : { ...spot, headingDeg: value == null ? null : spot.headingDeg }
+        )));
+      }}
       onAdjustDirection={() => {
         if (!draftPin) return;
+        const spots = draftSpots.length > 0
+          ? draftSpots
+          : [{ lat: draftPin.lat, lng: draftPin.lng, headingDeg: draftHeading }];
         startRequestPicker(
           { lat: draftPin.lat, lng: draftPin.lng, label: placeName },
-          { heading: draftHeading ?? pickerHeading, resumeForm: true },
+          { heading: draftHeading ?? pickerHeading, resumeForm: true, spots },
         );
       }}
       onPosted={() => {
         setDraftPin(null);
         setDraftHeading(null);
+        setDraftSpots([]);
       }}
       onRefresh={refresh}
       onToast={showToast}
@@ -417,19 +520,23 @@ export default function EyeOnApp() {
         requests={requests}
         selectedRequestId={selectedRequest?.id ?? null}
         draftPin={draftPin}
+        draftSpots={draftSpots}
         searchPin={null}
         userLocation={userLocation}
         locating={locating}
         pickerActive={requestPicker}
-        pickerPin={pickerPin}
-        pickerHeading={pickerHeading}
+        pickerMarkers={pickerMarkers}
+        activePickerId={activePickerId}
         draftHeading={draftHeading}
         flyTo={flyTo}
         locale={locale}
         onLocate={locateMe}
         onMapClick={handleMapClick}
         onPickerMove={moveRequestPicker}
-        onPickerHeading={setPickerHeading}
+        onPickerHeading={(id, heading) => {
+          setPickerMarkers((current) => current.map((item) => (item.id === id ? { ...item, heading } : item)));
+        }}
+        onSelectPicker={selectRequestPicker}
         onSelectRequest={openRequest}
         onViewport={setViewport}
       />
@@ -491,12 +598,26 @@ export default function EyeOnApp() {
       {requestPicker && pickerPin && (
         <div className="pin-picker" role="dialog" aria-label={t("pinPickerHint")}>
           <div className="pin-picker-copy">
-            <strong>{headingLabel(pickerHeading, locale)}</strong>
+            <strong>
+              {pickerMarkers.length > 1
+                ? (locale === "he"
+                  ? `סמן ${Math.max(1, pickerMarkers.findIndex((item) => item.id === activePickerId) + 1)} מתוך ${pickerMarkers.length} • ${headingLabel(pickerHeading, locale)}`
+                  : `Marker ${Math.max(1, pickerMarkers.findIndex((item) => item.id === activePickerId) + 1)} of ${pickerMarkers.length} • ${headingLabel(pickerHeading, locale)}`)
+                : headingLabel(pickerHeading, locale)}
+            </strong>
             <span>{t("aimDirection")}</span>
             <span>{pickerLooking ? t("lookingUpPlace") : pickerLabel}</span>
           </div>
+          <button className="ghost" type="button" onClick={addRequestPicker}>{t("addMarker")}</button>
+          {pickerMarkers.length > 1 && (
+            <button className="ghost" type="button" onClick={removeActivePicker}>{t("removeMarker")}</button>
+          )}
           <button className="ghost" type="button" onClick={cancelRequestPicker}>{t("cancelPin")}</button>
-          <button className="primary" type="button" onClick={confirmRequestPicker}>{t("confirmLocation")}</button>
+          <button className="primary" type="button" onClick={confirmRequestPicker}>
+            {pickerMarkers.length > 1
+              ? (locale === "he" ? `אשר ${pickerMarkers.length} מיקומים` : `Confirm ${pickerMarkers.length} locations`)
+              : t("confirmLocation")}
+          </button>
         </div>
       )}
 
@@ -554,7 +675,8 @@ export default function EyeOnApp() {
             className={tab === id ? "active" : ""}
             onClick={() => {
               setRequestPicker(false);
-              setPickerPin(null);
+              setPickerMarkers([]);
+              setActivePickerId(null);
               setPickerResumeForm(false);
               setTab(id);
               if (id === "map") {
@@ -599,6 +721,7 @@ function Panel(props: {
   typeFilter: "all" | RequestType;
   draftPin: { lat: number; lng: number } | null;
   draftHeading: number | null;
+  draftSpots: ShotSpot[];
   placeName: string;
   onRequestFilter: (value: "open" | "fulfilled") => void;
   onRequestSort: (value: "newest" | "bounty") => void;
@@ -658,7 +781,7 @@ function RequestList(props: Parameters<typeof Panel>[0]) {
               <span className="type-badge">{localizedBadge(locale, item.requestType, item.bountyCents)}</span>
             </div>
             <div>{item.prompt}</div>
-            {item.headingDeg != null && <HeadingChip headingDeg={item.headingDeg} />}
+            <SpotSummary spots={requestSpots(item)} />
             <div className="muted">{item.status === "open" ? timeLeftLabel(locale, item.expiresAt) : timeAgoLabel(locale, item.fulfilledAt ?? item.createdAt)} · {item.requesterName}</div>
           </button>
           {item.status === "fulfilled" && item.photoUrl && <MediaView request={item} compact />}
@@ -676,7 +799,17 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
   const [expiryId, setExpiryId] = useState<(typeof EXPIRY_OPTIONS)[number]["id"]>("2h");
   const [busy, setBusy] = useState(false);
   const customPrice = isCustomPrice(requestType);
-  const lockedPrice = requestType === "free_photo" || requestType === "free_video" ? 0 : requestType === "paid_photo_1" || requestType === "paid_video" ? 100 : null;
+  const spotCount = Math.max(1, props.draftSpots.length);
+  const lockedPrice = requestType === "free_photo" || requestType === "free_video"
+    ? 0
+    : requestType === "paid_photo_1" || requestType === "paid_video"
+      ? 100 * spotCount
+      : null;
+  const draftSpots = props.draftSpots.length > 0
+    ? props.draftSpots
+    : props.draftPin
+      ? [{ lat: props.draftPin.lat, lng: props.draftPin.lng, headingDeg: props.draftHeading }]
+      : [];
 
   function chooseType(next: RequestType) {
     setRequestType(next);
@@ -707,6 +840,8 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           expiryId,
           headingDeg: props.draftHeading,
           directionDeg: props.draftHeading,
+          spots: draftSpots,
+          markers: draftSpots,
         }),
       });
       props.onMe(data.me);
@@ -741,17 +876,34 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
         ))}
       </div>
       <input className="field" value={props.placeName} onChange={(e) => props.onPlaceName(e.target.value)} placeholder={t("placeName")} />
-      <div className="heading-field">
-        {props.draftHeading != null ? (
-          <>
-            <HeadingChip headingDeg={props.draftHeading} />
-            <button className="tiny" type="button" onClick={props.onAdjustDirection}>{t("adjustDirection")}</button>
-            <button className="tiny" type="button" onClick={() => props.onDraftHeading(null)}>{t("clearDirection")}</button>
-          </>
-        ) : (
+      {draftSpots.length > 1 ? (
+        <div className="spot-summary">
+          <strong>{locale === "he" ? `${draftSpots.length} נקודות צילום` : `${draftSpots.length} shot spots`}</strong>
+          <ol>
+            {draftSpots.map((spot, index) => (
+              <li key={`${spot.lat}-${spot.lng}-${index}`}>
+                {spot.headingDeg != null ? headingLabel(spot.headingDeg, locale) : (locale === "he" ? "ללא כיוון" : "No direction")}
+              </li>
+            ))}
+          </ol>
           <button className="tiny" type="button" onClick={props.onAdjustDirection}>{t("adjustDirection")}</button>
-        )}
-      </div>
+          {lockedPrice != null && lockedPrice > 0 && (
+            <span className="muted">{locale === "he" ? `$1 × ${spotCount} צילומים = $${spotCount}` : `$1 × ${spotCount} shots = $${spotCount}`}</span>
+          )}
+        </div>
+      ) : (
+        <div className="heading-field">
+          {props.draftHeading != null ? (
+            <>
+              <HeadingChip headingDeg={props.draftHeading} />
+              <button className="tiny" type="button" onClick={props.onAdjustDirection}>{t("adjustDirection")}</button>
+              <button className="tiny" type="button" onClick={() => props.onDraftHeading(null)}>{t("clearDirection")}</button>
+            </>
+          ) : (
+            <button className="tiny" type="button" onClick={props.onAdjustDirection}>{t("adjustDirection")}</button>
+          )}
+        </div>
+      )}
       <textarea
         className="area"
         value={prompt}
@@ -768,7 +920,18 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           aria-label={t("customPrice")}
         />
       ) : (
-        <input className="field" value={lockedPrice === 0 ? "$0.00" : "$1.00"} readOnly aria-label={t("lockedPrice")} />
+        <input
+          className="field"
+          value={
+            lockedPrice === 0
+              ? "$0.00"
+              : spotCount > 1
+                ? (locale === "he" ? `$1 × ${spotCount} צילומים = $${spotCount}` : `$1 × ${spotCount} shots = $${spotCount}`)
+                : "$1.00"
+          }
+          readOnly
+          aria-label={t("lockedPrice")}
+        />
       )}
       <div className="row">
         {EXPIRY_OPTIONS.map((item) => (
@@ -786,6 +949,25 @@ function mediaFilename(blob: Blob, isVideo: boolean) {
   if (blob.type.includes("mp4")) return "spotpeek.mp4";
   if (blob.type.includes("quicktime")) return "spotpeek.mov";
   return "spotpeek.webm";
+}
+
+function SpotSummary({ spots }: { spots: ShotSpot[] }) {
+  const { locale } = useI18n();
+  if (spots.length <= 1) {
+    return spots[0]?.headingDeg != null ? <HeadingChip headingDeg={spots[0].headingDeg} /> : null;
+  }
+  return (
+    <div className="spot-summary">
+      <strong>{locale === "he" ? `${spots.length} נקודות צילום` : `${spots.length} shot spots`}</strong>
+      <ol>
+        {spots.map((spot, index) => (
+          <li key={`${spot.lat}-${spot.lng}-${index}`}>
+            {spot.headingDeg != null ? headingLabel(spot.headingDeg, locale) : (locale === "he" ? "ללא כיוון" : "No direction")}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
 }
 
 function HeadingChip({ headingDeg }: { headingDeg: number }) {
@@ -834,7 +1016,7 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
         <span className="muted">{request.status === "open" ? timeLeftLabel(locale, request.expiresAt) : statusLabel(locale, request.status)}</span>
       </div>
       <p>{request.prompt}</p>
-      {request.headingDeg != null && <HeadingChip headingDeg={request.headingDeg} />}
+      <SpotSummary spots={requestSpots(request)} />
       <p className="muted">{t("askedBy")} {request.requesterName}</p>
       {request.status === "fulfilled" && request.photoUrl && (
         <>

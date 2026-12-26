@@ -7,6 +7,7 @@ import { asNumber, cleanText, newId, validLatLng } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
 import { EXPIRY_OPTIONS, isRequestType, mediaKindFor, priceForType } from "@/lib/types";
 import { normalizeHeading } from "@/lib/heading";
+import { parseShotSpots } from "@/lib/spots";
 
 export const dynamic = "force-dynamic";
 
@@ -31,23 +32,33 @@ export async function POST(request: Request) {
   const lng = asNumber(body?.lng);
   const requestType = isRequestType(body?.requestType) ? body.requestType : null;
   const customCents = asNumber(body?.bountyCents);
-  const bountyCents = requestType ? priceForType(requestType, customCents) : null;
   const expiryId = typeof body?.expiryId === "string" ? body.expiryId : "";
   const expiry = EXPIRY_OPTIONS.find((item) => item.id === expiryId);
   const headingRaw = body?.headingDeg ?? body?.directionDeg ?? body?.heading;
   const headingDeg = headingRaw == null || headingRaw === "" ? null : normalizeHeading(headingRaw);
+  const parsedSpots = body?.spots == null && body?.markers == null ? null : parseShotSpots(body?.spots ?? body?.markers);
+  const spots = parsedSpots ?? (
+    lat != null && lng != null && validLatLng(lat, lng)
+      ? [{ lat, lng, headingDeg }]
+      : null
+  );
+  const bountyCents = requestType && spots ? priceForType(requestType, customCents, spots.length) : null;
 
-  if (!prompt || !placeName || lat == null || lng == null || !validLatLng(lat, lng)) {
+  if (!prompt || !placeName || !spots) {
     return error("Add a place and a short description of what you want to see");
+  }
+  if ((body?.spots != null || body?.markers != null) && parsedSpots == null) {
+    return error("Add between 1 and 8 valid shot spots");
   }
   if (!requestType || bountyCents == null) {
     return error("Choose a request type and a valid price");
   }
   const mediaKind = mediaKindFor(requestType);
   if (!expiry) return error("Pick an expiration window");
-  if (headingRaw != null && headingRaw !== "" && headingDeg == null) {
+  if (headingRaw != null && headingRaw !== "" && headingDeg == null && parsedSpots == null) {
     return error("Choose a camera direction from 0 to 359 degrees");
   }
+  const primary = spots[0];
 
   const id = newId("req");
   try {
@@ -63,9 +74,9 @@ export async function POST(request: Request) {
       }
       await query(
         `insert into requests (
-           id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, request_type, media_kind, status, expires_at, heading_deg
-         ) values ($1,$2,null,$3,$4,$5,$6,$7,$8,$9,'open', now() + ($10 || ' milliseconds')::interval, $11)`,
-        [id, user.id, lat, lng, placeName, prompt, bountyCents, requestType, mediaKind, String(expiry.ms), headingDeg],
+           id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, request_type, media_kind, status, expires_at, heading_deg, spots_json
+         ) values ($1,$2,null,$3,$4,$5,$6,$7,$8,$9,'open', now() + ($10 || ' milliseconds')::interval, $11, $12)`,
+        [id, user.id, primary.lat, primary.lng, placeName, prompt, bountyCents, requestType, mediaKind, String(expiry.ms), primary.headingDeg, JSON.stringify(spots)],
       );
       if (bountyCents > 0) {
         await query(

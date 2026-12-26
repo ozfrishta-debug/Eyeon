@@ -56,9 +56,13 @@ const en = {
   fabRequest: "Request a shot",
   pinPickerHint: "Tap the map or drag the pin to mark a spot",
   aimDirection: "Drag the angle to aim the camera",
+  addMarker: "+ Add marker",
+  removeMarker: "Remove marker",
   adjustDirection: "Adjust direction",
   clearDirection: "Clear direction",
   confirmLocation: "Confirm location",
+  confirmLocations: "Confirm locations",
+  shotSpots: "Shot spots",
   lookingUpPlace: "Looking up this place…",
   noLedger: "No wallet activity yet.",
   map: "Map",
@@ -166,9 +170,13 @@ const he: Record<keyof typeof en, string> = {
   fabRequest: "בקש צילום",
   pinPickerHint: "סמן נקודה על המפה או גרור את הסמן",
   aimDirection: "גררו את הזווית כדי לכוון את המצלמה",
+  addMarker: "+ הוסף סמן",
+  removeMarker: "הסר סמן",
   adjustDirection: "שנה כיוון",
   clearDirection: "נקה כיוון",
   confirmLocation: "אשר מיקום",
+  confirmLocations: "אשר מיקומים",
+  shotSpots: "נקודות צילום",
   lookingUpPlace: "מחפש את שם המקום…",
   noLedger: "עדיין אין תנועות בארנק.",
   map: "מפה",
@@ -288,16 +296,16 @@ function dollars(bountyCents: number) {
 export function localizedBadge(locale: Locale, type: RequestType, bountyCents: number): string {
   if (locale === "he") {
     if (type === "free_photo") return "תמונה בחינם";
-    if (type === "paid_photo_1") return "תמונה • $1";
+    if (type === "paid_photo_1") return `תמונה • $${dollars(bountyCents)}`;
     if (type === "free_video") return "סרטון בחינם";
-    if (type === "paid_video") return "סרטון • $1";
+    if (type === "paid_video") return `סרטון • $${dollars(bountyCents)}`;
     if (type === "paid_drone") return `רחפן • $${dollars(bountyCents)}`;
     return `מיוחדת • $${dollars(bountyCents)}`;
   }
   if (type === "free_photo") return "FREE PHOTO";
-  if (type === "paid_photo_1") return "$1 PHOTO";
+  if (type === "paid_photo_1") return `$${dollars(bountyCents)} PHOTO`;
   if (type === "free_video") return "FREE VIDEO";
-  if (type === "paid_video") return "$1 VIDEO";
+  if (type === "paid_video") return `$${dollars(bountyCents)} VIDEO`;
   if (type === "paid_drone") return `DRONE • $${dollars(bountyCents)}`;
   return `SPECIAL • $${dollars(bountyCents)}`;
 }
@@ -383,6 +391,7 @@ const apiErrors: Record<string, string> = {
   "Choose a request type and a valid price": "בחרו סוג בקשה ומחיר תקין",
   "Pick an expiration window": "בחרו חלון תפוגה",
   "Choose a camera direction from 0 to 359 degrees": "בחרו כיוון מצלמה בין 0 ל-359 מעלות",
+  "Add between 1 and 8 valid shot spots": "הוסיפו בין נקודת צילום אחת ל-8 נקודות תקינות",
   "Not enough demo credits for that bounty": "אין מספיק קרדיט דמו לפרס הזה",
   "Too many tips, try again shortly": "יותר מדי טיפים, נסו שוב בעוד רגע",
   "Choose a $1, $2, or $5 demo tip": "בחרו טיפ דמו של 1, 2 או 5 דולר",
