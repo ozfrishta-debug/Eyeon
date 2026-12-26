@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Business, PhotoRequest } from "@/lib/types";
-import { categoryIcon, categoryPinClass } from "@/lib/types";
+import type { PhotoRequest } from "@/lib/types";
 import { localizedBadge, t, type Locale } from "@/lib/i18n";
 
-type MapFilter = "none" | "all" | "requests" | "businesses";
 type MapStyle = "map" | "satellite";
 
 export type MapViewport = {
@@ -38,10 +36,7 @@ function storeMapStyle(style: MapStyle) {
 
 type Props = {
   requests: PhotoRequest[];
-  businesses: Business[];
-  filter: MapFilter;
   selectedRequestId: string | null;
-  selectedBusinessId: string | null;
   draftPin: { lat: number; lng: number } | null;
   searchPin: { lat: number; lng: number } | null;
   userLocation: { lat: number; lng: number; accuracy: number } | null;
@@ -54,16 +49,12 @@ type Props = {
   onMapClick: (lat: number, lng: number) => void;
   onPickerMove: (lat: number, lng: number, placeName?: string) => void;
   onSelectRequest: (id: string) => void;
-  onSelectBusiness: (id: string) => void;
   onViewport?: (viewport: MapViewport) => void;
 };
 
 export default function WorldMap({
   requests,
-  businesses,
-  filter,
   selectedRequestId,
-  selectedBusinessId,
   draftPin,
   searchPin,
   userLocation,
@@ -76,7 +67,6 @@ export default function WorldMap({
   onMapClick,
   onPickerMove,
   onSelectRequest,
-  onSelectBusiness,
   onViewport,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -88,7 +78,6 @@ export default function WorldMap({
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
   const pickerMarkerRef = useRef<import("leaflet").Marker | null>(null);
   const clickRef = useRef(onMapClick);
-  const pickerActiveRef = useRef(pickerActive);
   const pickerMoveRef = useRef(onPickerMove);
   const viewportRef = useRef(onViewport);
   const localeRef = useRef(locale);
@@ -98,7 +87,6 @@ export default function WorldMap({
   const [mapStyle, setMapStyle] = useState<MapStyle>(readMapStyle);
   const mapStyleRef = useRef(mapStyle);
   clickRef.current = onMapClick;
-  pickerActiveRef.current = pickerActive;
   pickerMoveRef.current = onPickerMove;
   viewportRef.current = onViewport;
   localeRef.current = locale;
@@ -219,11 +207,9 @@ export default function WorldMap({
 
     const compact = mobileMap && mapZoom < 7;
 
-    if (filter === "all" || filter === "requests" || selectedRequestId) {
-      for (const request of requests) {
+    for (const request of requests) {
         if (request.status === "expired") continue;
         const selected = request.id === selectedRequestId;
-        if (filter !== "all" && filter !== "requests" && !selected) continue;
         if (request.status === "fulfilled" && request.photoUrl) {
           const poster = request.mediaKind === "video" ? request.posterUrl ?? "" : request.photoUrl;
           const size = compact && !selected ? 28 : 46;
@@ -259,36 +245,6 @@ export default function WorldMap({
           });
           marker.addTo(layer);
         }
-      }
-    }
-
-    if (filter === "all" || filter === "businesses" || selectedBusinessId) {
-      for (const business of businesses) {
-        const selected = business.id === selectedBusinessId;
-        if (filter !== "all" && filter !== "businesses" && !selected) continue;
-        const unratedPlace = (business.category === "Hotels" || business.category === "Restaurants") && business.reviewCount === 0;
-        const rating = business.reviewCount ? business.avgRating.toFixed(1) : unratedPlace ? "" : t(locale, "newBusiness");
-        const compactPin = compact && !selected;
-        const iconOnly = compactPin || unratedPlace;
-        const icon = L.divIcon({
-          className: "pin-wrap",
-          html: iconOnly
-            ? `<button class="biz-pin ${compactPin ? "is-compact" : "is-icon"} ${categoryPinClass(business.category)} ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>${categoryIcon(business.category)}</span></button>`
-            : `<button class="biz-pin ${categoryPinClass(business.category)} ${selected ? "is-selected" : ""}" type="button" dir="ltr"><span>${categoryIcon(business.category)} ${rating}</span></button>`,
-          iconSize: iconOnly ? [compactPin ? 30 : 36, compactPin ? 30 : 28] : [78, 28],
-          iconAnchor: iconOnly ? [compactPin ? 15 : 18, compactPin ? 15 : 28] : [39, 42],
-        });
-        const marker = L.marker([business.lat, business.lng], { icon, zIndexOffset: selected ? 650 : 250 });
-        marker.on("click", (event) => {
-          L.DomEvent.stopPropagation(event);
-          if (pickerActiveRef.current) {
-            pickerMoveRef.current(business.lat, business.lng, `${business.name}, ${business.city}`);
-            return;
-          }
-          onSelectBusiness(business.id);
-        });
-        marker.addTo(layer);
-      }
     }
 
     if (draftPin) {
@@ -330,15 +286,11 @@ export default function WorldMap({
     }
   }, [
     requests,
-    businesses,
-    filter,
     selectedRequestId,
-    selectedBusinessId,
     draftPin,
     searchPin,
     userLocation,
     onSelectRequest,
-    onSelectBusiness,
     locale,
     ready,
     mapZoom,

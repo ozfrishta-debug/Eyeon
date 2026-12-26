@@ -19,8 +19,8 @@ const heebo = Heebo({
 });
 
 export const metadata: Metadata = {
-  title: "SpotPeek — תמונות וביקורות חיות מכל מקום",
-  description: "בקשו תמונות, סרטונים וביקורות חיות מכל מקום, ומלאו בקשות קרובות.",
+  title: "SpotPeek — צילומים חיים מכל מקום",
+  description: "בקשו תמונה, סרטון או צילום רחפן מכל נקודה על המפה, ומלאו בקשות קרובות.",
   applicationName: "SpotPeek",
   appleWebApp: {
     title: "SpotPeek",
@@ -34,7 +34,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{localStorage.removeItem("eyeon_lang");document.documentElement.lang="he";document.documentElement.dir="rtl";document.title="SpotPeek — תמונות וביקורות חיות מכל מקום";}catch(e){}`,
+            __html: `try{localStorage.removeItem("eyeon_lang");document.documentElement.lang="he";document.documentElement.dir="rtl";document.title="SpotPeek — צילומים חיים מכל מקום";}catch(e){}`,
           }}
         />
         <meta property="og:title" content="SpotPeek" />
