@@ -304,13 +304,12 @@ html[lang="he"] .bounty-pin.is-compact {
 }
 
 .picker-pin {
-  width: 26px;
-  height: 26px;
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  background: #ff7a45;
-  border: 3px solid white;
-  box-shadow: 0 10px 22px rgba(16, 20, 28, 0.38);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f97316;
+  border: 2.5px solid white;
+  box-shadow: 0 4px 12px rgba(16, 20, 28, 0.38);
 }
 
 .fov-wrap,
@@ -376,22 +375,22 @@ html[lang="he"] .bounty-pin.is-compact {
 }
 
 .picker-aim-cone {
-  fill: rgba(255, 122, 69, 0.34);
-  stroke: rgba(255, 176, 137, 0.55);
+  fill: rgba(37, 99, 235, 0.34);
+  stroke: rgba(14, 165, 233, 0.9);
   stroke-width: 1.5;
   pointer-events: none;
 }
 
 .picker-aim-shaft {
-  stroke: #ff7a45;
+  stroke: #2563eb;
   stroke-width: 4;
   stroke-linecap: round;
   pointer-events: none;
 }
 
 .picker-aim-head {
-  fill: #ffe1d2;
-  stroke: #ff7a45;
+  fill: #e0f2fe;
+  stroke: #2563eb;
   stroke-width: 1.5;
   pointer-events: none;
 }

@@ -342,13 +342,13 @@ export default function WorldMap({
       const icon = L.divIcon({
         className: "pin-wrap",
         html: `<div class="picker-pin"></div>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 30],
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
       });
       const marker = L.marker([pickerPin.lat, pickerPin.lng], {
         icon,
         draggable: true,
-        zIndexOffset: 900,
+        zIndexOffset: 1200,
         autoPan: true,
       }).addTo(map);
       marker.on("dragstart", () => {
