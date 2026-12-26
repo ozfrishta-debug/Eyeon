@@ -547,9 +547,6 @@ export default function WorldMap({
   );
 }
 
-const AIM_SIZE = 196;
-const AIM_RADIUS = 74;
-
 function headingFromDelta(dx: number, dy: number) {
   let deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
   if (deg < 0) deg += 360;
@@ -563,9 +560,10 @@ function pickerAimMarkup() {
         <path class="picker-aim-cone" d="M98 98 L62 28 A78 78 0 0 1 134 28 Z"></path>
         <line class="picker-aim-shaft" x1="98" y1="98" x2="98" y2="30"></line>
         <polygon class="picker-aim-head" points="98,18 90,34 106,34"></polygon>
+        <path class="picker-aim-hit" d="M80 78 L34 16 A100 100 0 0 1 162 16 L116 78 A30 30 0 0 0 80 78 Z"></path>
+        <path class="picker-aim-hit-arc" d="M34 16 A100 100 0 0 1 162 16"></path>
       </g>
     </svg>
-    <button type="button" class="picker-aim-handle" aria-label="כיוון צילום"></button>
   `;
 }
 
@@ -573,13 +571,6 @@ function applyAimHeading(overlay: HTMLDivElement | null, headingDeg: number) {
   if (!overlay) return;
   overlay.style.setProperty("--heading", `${headingDeg}deg`);
   overlay.dataset.heading = String(headingDeg);
-  const handle = overlay.querySelector<HTMLElement>(".picker-aim-handle");
-  if (!handle) return;
-  const rad = (headingDeg * Math.PI) / 180;
-  const x = AIM_SIZE / 2 + Math.sin(rad) * AIM_RADIUS;
-  const y = AIM_SIZE / 2 - Math.cos(rad) * AIM_RADIUS;
-  handle.style.left = `${x}px`;
-  handle.style.top = `${y}px`;
 }
 
 function positionAimOverlay(
@@ -603,8 +594,8 @@ function bindAimOverlay(
     setAiming: (aiming: boolean) => void;
   },
 ) {
-  const handle = overlay.querySelector<HTMLButtonElement>(".picker-aim-handle");
-  if (!handle) return () => undefined;
+  const hits = [...overlay.querySelectorAll<SVGElement>(".picker-aim-hit, .picker-aim-hit-arc")];
+  if (hits.length === 0) return () => undefined;
   let dragging = false;
   let pointerId: number | null = null;
 
@@ -626,8 +617,15 @@ function bindAimOverlay(
     stop(event);
     dragging = true;
     pointerId = event.pointerId;
-    handle.setPointerCapture(event.pointerId);
+    try {
+      (event.currentTarget as Element | null)?.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Keep rotating even if the browser skips pointer capture on SVG.
+    }
     options.setAiming(true);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
     aimFromEvent(event);
   };
 
@@ -642,28 +640,30 @@ function bindAimOverlay(
     stop(event);
     dragging = false;
     pointerId = null;
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", endDrag);
+    window.removeEventListener("pointercancel", endDrag);
     options.setAiming(false);
   };
 
-  handle.addEventListener("pointerdown", onPointerDown);
-  handle.addEventListener("pointermove", onPointerMove);
-  handle.addEventListener("pointerup", endDrag);
-  handle.addEventListener("pointercancel", endDrag);
-  handle.addEventListener("mousedown", stop);
-  handle.addEventListener("touchstart", stop, { passive: false });
-  handle.addEventListener("touchmove", stop, { passive: false });
-  overlay.addEventListener("pointerdown", stop);
+  for (const hit of hits) {
+    hit.addEventListener("pointerdown", onPointerDown);
+    hit.addEventListener("mousedown", stop);
+    hit.addEventListener("touchstart", stop, { passive: false });
+    hit.addEventListener("touchmove", stop, { passive: false });
+  }
   overlay.addEventListener("click", stop);
 
   return () => {
-    handle.removeEventListener("pointerdown", onPointerDown);
-    handle.removeEventListener("pointermove", onPointerMove);
-    handle.removeEventListener("pointerup", endDrag);
-    handle.removeEventListener("pointercancel", endDrag);
-    handle.removeEventListener("mousedown", stop);
-    handle.removeEventListener("touchstart", stop);
-    handle.removeEventListener("touchmove", stop);
-    overlay.removeEventListener("pointerdown", stop);
+    for (const hit of hits) {
+      hit.removeEventListener("pointerdown", onPointerDown);
+      hit.removeEventListener("mousedown", stop);
+      hit.removeEventListener("touchstart", stop);
+      hit.removeEventListener("touchmove", stop);
+    }
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", endDrag);
+    window.removeEventListener("pointercancel", endDrag);
     overlay.removeEventListener("click", stop);
   };
 }
