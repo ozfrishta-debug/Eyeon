@@ -259,11 +259,6 @@ export default function EyeOnApp() {
     openRequest(local.id);
   }
 
-  function requestAtSearchPin() {
-    if (!searchPin) return;
-    startRequestPicker({ lat: searchPin.lat, lng: searchPin.lng, label: searchPin.label });
-  }
-
   function mapCenter() {
     if (!viewport) return { lat: 22, lng: 12 };
     const lngSpan = viewport.east >= viewport.west ? viewport.east - viewport.west : viewport.east + 360 - viewport.west;
@@ -361,7 +356,6 @@ export default function EyeOnApp() {
       moveRequestPicker(lat, lng);
       return;
     }
-    if (window.innerWidth < 960) return;
     startRequestPicker({ lat, lng });
   }
 
@@ -423,7 +417,7 @@ export default function EyeOnApp() {
         requests={requests}
         selectedRequestId={selectedRequest?.id ?? null}
         draftPin={draftPin}
-        searchPin={searchPin}
+        searchPin={null}
         userLocation={userLocation}
         locating={locating}
         pickerActive={requestPicker}
@@ -503,14 +497,6 @@ export default function EyeOnApp() {
           </div>
           <button className="ghost" type="button" onClick={cancelRequestPicker}>{t("cancelPin")}</button>
           <button className="primary" type="button" onClick={confirmRequestPicker}>{t("confirmLocation")}</button>
-        </div>
-      )}
-
-      {searchPin && !requestPicker && sheet.kind !== "create-request" && (
-        <div className="search-banner" role="status">
-          <span>{searchPin.label}</span>
-          <button className="primary" type="button" onClick={requestAtSearchPin}>{t("requestHere")}</button>
-          <button className="ghost" type="button" onClick={() => setSearchPin(null)}>{t("clearSearchPin")}</button>
         </div>
       )}
 
