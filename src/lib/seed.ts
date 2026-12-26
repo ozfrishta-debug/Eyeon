@@ -26,6 +26,7 @@ type SeedRequest = {
   posterUrl?: string;
   locationMode?: "gps" | "demo";
   ageMinutes?: number;
+  headingDeg?: number;
 };
 
 const REQUESTS: SeedRequest[] = [
@@ -41,6 +42,7 @@ const REQUESTS: SeedRequest[] = [
     mediaKind: "photo",
     status: "open",
     ageMinutes: 12,
+    headingDeg: 45,
   },
   {
     id: "req_paid1_times",
@@ -54,6 +56,7 @@ const REQUESTS: SeedRequest[] = [
     mediaKind: "photo",
     status: "open",
     ageMinutes: 14,
+    headingDeg: 270,
   },
   {
     id: "req_free_video_tlv",
@@ -67,6 +70,7 @@ const REQUESTS: SeedRequest[] = [
     mediaKind: "video",
     status: "open",
     ageMinutes: 18,
+    headingDeg: 180,
   },
   {
     id: "req_paid_video_tokyo",
@@ -80,6 +84,7 @@ const REQUESTS: SeedRequest[] = [
     mediaKind: "video",
     status: "open",
     ageMinutes: 20,
+    headingDeg: 90,
   },
   {
     id: "req_drone_opera",
@@ -93,6 +98,7 @@ const REQUESTS: SeedRequest[] = [
     mediaKind: "photo",
     status: "open",
     ageMinutes: 9,
+    headingDeg: 315,
   },
   {
     id: "req_special_flore",
@@ -106,6 +112,7 @@ const REQUESTS: SeedRequest[] = [
     mediaKind: "photo",
     status: "open",
     ageMinutes: 16,
+    headingDeg: 0,
   },
   {
     id: "req_tokyo_crowd",
@@ -119,6 +126,7 @@ const REQUESTS: SeedRequest[] = [
     mediaKind: "photo",
     status: "open",
     ageMinutes: 22,
+    headingDeg: 135,
   },
   {
     id: "req_tlv_beach",
@@ -132,6 +140,7 @@ const REQUESTS: SeedRequest[] = [
     mediaKind: "photo",
     status: "open",
     ageMinutes: 11,
+    headingDeg: 225,
   },
   {
     id: "req_fulfilled_free_video",
@@ -148,6 +157,7 @@ const REQUESTS: SeedRequest[] = [
     photoUrl: "/seed/paris-terrace.mp4",
     posterUrl: "/seed/paris-terrace.jpg",
     locationMode: "gps",
+    headingDeg: 20,
   },
   {
     id: "req_fulfilled_paid_video",
@@ -164,6 +174,7 @@ const REQUESTS: SeedRequest[] = [
     photoUrl: "/seed/tokyo-night.mp4",
     posterUrl: "/seed/tokyo-night.jpg",
     locationMode: "gps",
+    headingDeg: 160,
   },
   {
     id: "req_tokyo_rain",
@@ -179,6 +190,7 @@ const REQUESTS: SeedRequest[] = [
     photographerId: "usr_seed_aiko",
     photoUrl: "/seed/tokyo-rain.jpg",
     locationMode: "gps",
+    headingDeg: 200,
   },
   {
     id: "req_tlv_sunset",
@@ -194,6 +206,7 @@ const REQUESTS: SeedRequest[] = [
     photographerId: "usr_seed_mia",
     photoUrl: "/seed/telaviv-sunset.jpg",
     locationMode: "demo",
+    headingDeg: 280,
   },
 ];
 
@@ -240,14 +253,15 @@ async function insertSeedRequest(req: SeedRequest) {
     `insert into requests (
        id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, request_type, media_kind, status,
        expires_at, created_at, fulfilled_at, photographer_id, photo_url, poster_url, capture_lat, capture_lng,
-       location_mode, captured_at
+       location_mode, captured_at, heading_deg
      ) values (
        $1,$2,null,$3,$4,$5,$6,$7,$8,$9,$10,
        now() + interval '7 days',
        now() - ($16 || ' minutes')::interval,
        case when $11 then now() - interval '40 minutes' else null end,
        $12,$13,$14,$3,$4,$15,
-       case when $11 then now() - interval '40 minutes' else null end
+       case when $11 then now() - interval '40 minutes' else null end,
+       $17
      )
      on conflict (id) do nothing`,
     [
@@ -267,6 +281,7 @@ async function insertSeedRequest(req: SeedRequest) {
       req.posterUrl ?? null,
       req.locationMode ?? null,
       String(req.ageMinutes ?? 180),
+      req.headingDeg ?? null,
     ],
   );
 }
@@ -293,12 +308,17 @@ async function normalizeLegacyRequests() {
 async function ensureShotExamples() {
   for (const req of REQUESTS) {
     await insertSeedRequest(req);
+    await sql(`update requests set heading_deg = $2 where id = $1 and heading_deg is null`, [
+      req.id,
+      req.headingDeg ?? null,
+    ]);
     if (req.status !== "open") continue;
     await sql(
       `update requests
        set lat = $2, lng = $3, place_name = $4, prompt = $5, bounty_cents = $6,
            request_type = $7, media_kind = $8, business_id = null,
-           created_at = now() - ($9 || ' minutes')::interval
+           created_at = now() - ($9 || ' minutes')::interval,
+           heading_deg = $10
        where id = $1 and status = 'open' and photographer_id is null`,
       [
         req.id,
@@ -310,6 +330,7 @@ async function ensureShotExamples() {
         req.requestType,
         req.mediaKind,
         String(req.ageMinutes ?? 12),
+        req.headingDeg ?? null,
       ],
     );
   }

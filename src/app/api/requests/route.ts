@@ -6,6 +6,7 @@ import { getRequest, listRequests } from "@/lib/queries";
 import { asNumber, cleanText, newId, validLatLng } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
 import { EXPIRY_OPTIONS, isRequestType, mediaKindFor, priceForType } from "@/lib/types";
+import { normalizeHeading } from "@/lib/heading";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,8 @@ export async function POST(request: Request) {
   const bountyCents = requestType ? priceForType(requestType, customCents) : null;
   const expiryId = typeof body?.expiryId === "string" ? body.expiryId : "";
   const expiry = EXPIRY_OPTIONS.find((item) => item.id === expiryId);
+  const headingRaw = body?.headingDeg ?? body?.directionDeg ?? body?.heading;
+  const headingDeg = headingRaw == null || headingRaw === "" ? null : normalizeHeading(headingRaw);
 
   if (!prompt || !placeName || lat == null || lng == null || !validLatLng(lat, lng)) {
     return error("Add a place and a short description of what you want to see");
@@ -42,6 +45,9 @@ export async function POST(request: Request) {
   }
   const mediaKind = mediaKindFor(requestType);
   if (!expiry) return error("Pick an expiration window");
+  if (headingRaw != null && headingRaw !== "" && headingDeg == null) {
+    return error("Choose a camera direction from 0 to 359 degrees");
+  }
 
   const id = newId("req");
   try {
@@ -57,9 +63,9 @@ export async function POST(request: Request) {
       }
       await query(
         `insert into requests (
-           id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, request_type, media_kind, status, expires_at
-         ) values ($1,$2,null,$3,$4,$5,$6,$7,$8,$9,'open', now() + ($10 || ' milliseconds')::interval)`,
-        [id, user.id, lat, lng, placeName, prompt, bountyCents, requestType, mediaKind, String(expiry.ms)],
+           id, requester_id, business_id, lat, lng, place_name, prompt, bounty_cents, request_type, media_kind, status, expires_at, heading_deg
+         ) values ($1,$2,null,$3,$4,$5,$6,$7,$8,$9,'open', now() + ($10 || ' milliseconds')::interval, $11)`,
+        [id, user.id, lat, lng, placeName, prompt, bountyCents, requestType, mediaKind, String(expiry.ms), headingDeg],
       );
       if (bountyCents > 0) {
         await query(

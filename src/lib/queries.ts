@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import type { LedgerEntry, PhotoRequest } from "./types";
 import { isRequestType } from "./types";
+import { normalizeHeading } from "./heading";
 
 type RequestRow = {
   id: string;
@@ -26,6 +27,7 @@ type RequestRow = {
   location_mode: PhotoRequest["locationMode"];
   captured_at: string | Date | null;
   extra_tip_cents: number;
+  heading_deg: number | null;
 };
 
 function iso(value: string | Date | null): string | null {
@@ -58,6 +60,7 @@ function mapRequest(row: RequestRow): PhotoRequest {
     locationMode: row.location_mode,
     capturedAt: iso(row.captured_at),
     extraTipCents: Number(row.extra_tip_cents),
+    headingDeg: normalizeHeading(row.heading_deg),
   };
 }
 
@@ -65,7 +68,7 @@ const REQUEST_SELECT = `
   select r.id, r.requester_id, r.lat, r.lng, r.place_name, r.prompt, r.bounty_cents,
          r.request_type, r.media_kind, r.poster_url, r.status, r.expires_at, r.created_at,
          r.fulfilled_at, r.photographer_id, r.photo_url, r.capture_lat, r.capture_lng,
-         r.location_mode, r.captured_at, r.extra_tip_cents,
+         r.location_mode, r.captured_at, r.extra_tip_cents, r.heading_deg,
          ru.display_name as requester_name,
          pu.display_name as photographer_name
   from requests r

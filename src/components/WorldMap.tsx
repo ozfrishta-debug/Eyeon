@@ -43,11 +43,14 @@ type Props = {
   locating: boolean;
   pickerActive: boolean;
   pickerPin: { lat: number; lng: number } | null;
+  pickerHeading: number;
+  draftHeading: number | null;
   flyTo: { lat: number; lng: number; zoom?: number } | null;
   locale: Locale;
   onLocate: () => void;
   onMapClick: (lat: number, lng: number) => void;
   onPickerMove: (lat: number, lng: number, placeName?: string) => void;
+  onPickerHeading: (headingDeg: number) => void;
   onSelectRequest: (id: string) => void;
   onViewport?: (viewport: MapViewport) => void;
 };
@@ -61,11 +64,14 @@ export default function WorldMap({
   locating,
   pickerActive,
   pickerPin,
+  pickerHeading,
+  draftHeading,
   flyTo,
   locale,
   onLocate,
   onMapClick,
   onPickerMove,
+  onPickerHeading,
   onSelectRequest,
   onViewport,
 }: Props) {
@@ -77,8 +83,15 @@ export default function WorldMap({
   const satelliteRef = useRef<import("leaflet").LayerGroup | null>(null);
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
   const pickerMarkerRef = useRef<import("leaflet").Marker | null>(null);
+  const aimRef = useRef<HTMLDivElement | null>(null);
+  const aimCleanupRef = useRef<(() => void) | null>(null);
+  const aimingRef = useRef(false);
+  const pinDraggingRef = useRef(false);
+  const pickerPinRef = useRef(pickerPin);
+  const pickerHeadingRef = useRef(pickerHeading);
   const clickRef = useRef(onMapClick);
   const pickerMoveRef = useRef(onPickerMove);
+  const pickerHeadingChangeRef = useRef(onPickerHeading);
   const viewportRef = useRef(onViewport);
   const localeRef = useRef(locale);
   const [ready, setReady] = useState(false);
@@ -88,6 +101,9 @@ export default function WorldMap({
   const mapStyleRef = useRef(mapStyle);
   clickRef.current = onMapClick;
   pickerMoveRef.current = onPickerMove;
+  pickerHeadingChangeRef.current = onPickerHeading;
+  if (!pinDraggingRef.current) pickerPinRef.current = pickerPin;
+  if (!aimingRef.current) pickerHeadingRef.current = pickerHeading;
   viewportRef.current = onViewport;
   localeRef.current = locale;
   mapStyleRef.current = mapStyle;
@@ -210,6 +226,9 @@ export default function WorldMap({
     for (const request of requests) {
         if (request.status === "expired") continue;
         const selected = request.id === selectedRequestId;
+        if (request.headingDeg != null) {
+          addHeadingMarker(L, layer, request.lat, request.lng, request.headingDeg, selected, compact && !selected);
+        }
         if (request.status === "fulfilled" && request.photoUrl) {
           const poster = request.mediaKind === "video" ? request.posterUrl ?? "" : request.photoUrl;
           const size = compact && !selected ? 28 : 46;
@@ -224,6 +243,10 @@ export default function WorldMap({
           const marker = L.marker([request.lat, request.lng], { icon, zIndexOffset: selected ? 600 : 200 });
           marker.on("click", (event) => {
             L.DomEvent.stopPropagation(event);
+            if (pickerActive) {
+              clickRef.current(request.lat, request.lng);
+              return;
+            }
             onSelectRequest(request.id);
           });
           marker.addTo(layer);
@@ -241,6 +264,10 @@ export default function WorldMap({
           const marker = L.marker([request.lat, request.lng], { icon, zIndexOffset: selected ? 700 : 300 });
           marker.on("click", (event) => {
             L.DomEvent.stopPropagation(event);
+            if (pickerActive) {
+              clickRef.current(request.lat, request.lng);
+              return;
+            }
             onSelectRequest(request.id);
           });
           marker.addTo(layer);
@@ -248,6 +275,9 @@ export default function WorldMap({
     }
 
     if (draftPin) {
+      if (draftHeading != null) {
+        addHeadingMarker(L, layer, draftPin.lat, draftPin.lng, draftHeading, true, false);
+      }
       const icon = L.divIcon({
         className: "pin-wrap",
         html: `<div class="draft-pin"></div>`,
@@ -288,6 +318,7 @@ export default function WorldMap({
     requests,
     selectedRequestId,
     draftPin,
+    draftHeading,
     searchPin,
     userLocation,
     onSelectRequest,
@@ -295,6 +326,7 @@ export default function WorldMap({
     ready,
     mapZoom,
     mobileMap,
+    pickerActive,
   ]);
 
   useEffect(() => {
@@ -319,7 +351,16 @@ export default function WorldMap({
         zIndexOffset: 900,
         autoPan: true,
       }).addTo(map);
+      marker.on("dragstart", () => {
+        pinDraggingRef.current = true;
+      });
+      marker.on("drag", () => {
+        const point = marker.getLatLng();
+        pickerPinRef.current = { lat: point.lat, lng: point.lng };
+        positionAimOverlay(map, aimRef.current, point.lat, point.lng);
+      });
       marker.on("dragend", () => {
+        pinDraggingRef.current = false;
         const point = marker.getLatLng();
         pickerMoveRef.current(point.lat, point.lng);
       });
@@ -333,9 +374,76 @@ export default function WorldMap({
   }, [pickerActive, pickerPin, ready]);
 
   useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!L || !map || !ready) return;
+
+    const clearAim = () => {
+      aimCleanupRef.current?.();
+      aimCleanupRef.current = null;
+      aimRef.current?.remove();
+      aimRef.current = null;
+      aimingRef.current = false;
+      map.dragging.enable();
+      map.getContainer().classList.remove("is-aiming");
+    };
+
+    if (!pickerActive || !pickerPin) {
+      clearAim();
+      return;
+    }
+
+    if (!aimRef.current) {
+      const overlay = document.createElement("div");
+      overlay.className = "picker-aim";
+      overlay.innerHTML = pickerAimMarkup();
+      map.getContainer().appendChild(overlay);
+      L.DomEvent.disableClickPropagation(overlay);
+      L.DomEvent.disableScrollPropagation(overlay);
+      aimRef.current = overlay;
+      aimCleanupRef.current = bindAimOverlay(map, overlay, {
+        getPin: () => pickerPinRef.current,
+        setHeading: (heading) => {
+          pickerHeadingRef.current = heading;
+          applyAimHeading(overlay, heading);
+          pickerHeadingChangeRef.current(heading);
+        },
+        setAiming: (aiming) => {
+          aimingRef.current = aiming;
+          map.getContainer().classList.toggle("is-aiming", aiming);
+          if (aiming) map.dragging.disable();
+          else map.dragging.enable();
+        },
+      });
+    }
+
+    applyAimHeading(aimRef.current, pickerHeadingRef.current);
+    positionAimOverlay(map, aimRef.current, pickerPin.lat, pickerPin.lng);
+
+    const sync = () => {
+      const pin = pickerPinRef.current;
+      if (!pin) return;
+      positionAimOverlay(map, aimRef.current, pin.lat, pin.lng);
+    };
+    map.on("move zoom viewreset resize", sync);
+    return () => {
+      map.off("move zoom viewreset resize", sync);
+    };
+  }, [pickerActive, pickerPin, ready]);
+
+  useEffect(() => {
+    if (!aimRef.current || aimingRef.current) return;
+    applyAimHeading(aimRef.current, pickerHeading);
+  }, [pickerHeading]);
+
+  useEffect(() => {
     return () => {
       pickerMarkerRef.current?.remove();
       pickerMarkerRef.current = null;
+      aimCleanupRef.current?.();
+      aimCleanupRef.current = null;
+      aimRef.current?.remove();
+      aimRef.current = null;
     };
   }, []);
 
@@ -437,6 +545,152 @@ export default function WorldMap({
       </div>
     </>
   );
+}
+
+const AIM_SIZE = 196;
+const AIM_RADIUS = 74;
+
+function headingFromDelta(dx: number, dy: number) {
+  let deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  if (deg < 0) deg += 360;
+  return Math.round(deg) % 360;
+}
+
+function pickerAimMarkup() {
+  return `
+    <svg class="picker-aim-svg" viewBox="0 0 196 196" aria-hidden="true">
+      <g class="picker-aim-graphic">
+        <path class="picker-aim-cone" d="M98 98 L62 28 A78 78 0 0 1 134 28 Z"></path>
+        <line class="picker-aim-shaft" x1="98" y1="98" x2="98" y2="30"></line>
+        <polygon class="picker-aim-head" points="98,18 90,34 106,34"></polygon>
+      </g>
+    </svg>
+    <button type="button" class="picker-aim-handle" aria-label="כיוון צילום"></button>
+  `;
+}
+
+function applyAimHeading(overlay: HTMLDivElement | null, headingDeg: number) {
+  if (!overlay) return;
+  overlay.style.setProperty("--heading", `${headingDeg}deg`);
+  overlay.dataset.heading = String(headingDeg);
+  const handle = overlay.querySelector<HTMLElement>(".picker-aim-handle");
+  if (!handle) return;
+  const rad = (headingDeg * Math.PI) / 180;
+  const x = AIM_SIZE / 2 + Math.sin(rad) * AIM_RADIUS;
+  const y = AIM_SIZE / 2 - Math.cos(rad) * AIM_RADIUS;
+  handle.style.left = `${x}px`;
+  handle.style.top = `${y}px`;
+}
+
+function positionAimOverlay(
+  map: import("leaflet").Map,
+  overlay: HTMLDivElement | null,
+  lat: number,
+  lng: number,
+) {
+  if (!overlay) return;
+  const point = map.latLngToContainerPoint([lat, lng]);
+  overlay.style.left = `${point.x}px`;
+  overlay.style.top = `${point.y}px`;
+}
+
+function bindAimOverlay(
+  map: import("leaflet").Map,
+  overlay: HTMLDivElement,
+  options: {
+    getPin: () => { lat: number; lng: number } | null;
+    setHeading: (heading: number) => void;
+    setAiming: (aiming: boolean) => void;
+  },
+) {
+  const handle = overlay.querySelector<HTMLButtonElement>(".picker-aim-handle");
+  if (!handle) return () => undefined;
+  let dragging = false;
+  let pointerId: number | null = null;
+
+  const stop = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const aimFromEvent = (event: PointerEvent) => {
+    const pin = options.getPin();
+    if (!pin) return;
+    const rect = map.getContainer().getBoundingClientRect();
+    const point = map.latLngToContainerPoint([pin.lat, pin.lng]);
+    const heading = headingFromDelta(event.clientX - rect.left - point.x, event.clientY - rect.top - point.y);
+    options.setHeading(heading);
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    stop(event);
+    dragging = true;
+    pointerId = event.pointerId;
+    handle.setPointerCapture(event.pointerId);
+    options.setAiming(true);
+    aimFromEvent(event);
+  };
+
+  const onPointerMove = (event: PointerEvent) => {
+    if (!dragging || (pointerId != null && event.pointerId !== pointerId)) return;
+    stop(event);
+    aimFromEvent(event);
+  };
+
+  const endDrag = (event: PointerEvent) => {
+    if (!dragging || (pointerId != null && event.pointerId !== pointerId)) return;
+    stop(event);
+    dragging = false;
+    pointerId = null;
+    options.setAiming(false);
+  };
+
+  handle.addEventListener("pointerdown", onPointerDown);
+  handle.addEventListener("pointermove", onPointerMove);
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+  handle.addEventListener("mousedown", stop);
+  handle.addEventListener("touchstart", stop, { passive: false });
+  handle.addEventListener("touchmove", stop, { passive: false });
+  overlay.addEventListener("pointerdown", stop);
+  overlay.addEventListener("click", stop);
+
+  return () => {
+    handle.removeEventListener("pointerdown", onPointerDown);
+    handle.removeEventListener("pointermove", onPointerMove);
+    handle.removeEventListener("pointerup", endDrag);
+    handle.removeEventListener("pointercancel", endDrag);
+    handle.removeEventListener("mousedown", stop);
+    handle.removeEventListener("touchstart", stop);
+    handle.removeEventListener("touchmove", stop);
+    overlay.removeEventListener("pointerdown", stop);
+    overlay.removeEventListener("click", stop);
+  };
+}
+
+function addHeadingMarker(
+  L: typeof import("leaflet"),
+  layer: import("leaflet").LayerGroup,
+  lat: number,
+  lng: number,
+  headingDeg: number,
+  selected: boolean,
+  compact: boolean,
+) {
+  const size = compact ? 88 : 124;
+  const icon = L.divIcon({
+    className: "pin-wrap fov-wrap",
+    html: `<div class="fov-marker ${selected ? "is-selected" : ""}" style="--heading:${headingDeg}deg">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M50 50 L34 16 A38 38 0 0 1 66 16 Z"></path>
+        <line x1="50" y1="50" x2="50" y2="18"></line>
+        <polygon points="50,10 45,20 55,20"></polygon>
+      </svg>
+    </div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+  L.marker([lat, lng], { icon, interactive: false, zIndexOffset: selected ? 640 : 240, keyboard: false }).addTo(layer);
 }
 
 function tileLooksBlocked(tile: HTMLImageElement) {

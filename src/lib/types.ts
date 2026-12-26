@@ -38,6 +38,7 @@ export type PhotoRequest = {
   locationMode: LocationMode | null;
   capturedAt: string | null;
   extraTipCents: number;
+  headingDeg: number | null;
 };
 
 export type LedgerEntry = {
