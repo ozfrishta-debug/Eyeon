@@ -125,7 +125,7 @@ export default function PwaInstall({ blocked }: { blocked: boolean }) {
 
   return (
     <>
-      {!dismissed && !blocked && (
+      {!dismissed && !blocked && !showHelp && (
         <div className="install-banner" role="dialog" aria-label="התקן את SpotPeek">
           <div className="install-banner-copy">
             <strong>התקן את SpotPeek</strong>
