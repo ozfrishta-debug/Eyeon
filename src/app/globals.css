@@ -640,9 +640,16 @@ html[lang="he"] .demo-pill {
 }
 
 .pin-banner,
-.fab-wrap,
 .fab-menu {
   display: none;
+}
+
+.fab-wrap {
+  display: block;
+  position: absolute;
+  z-index: 1100;
+  top: 64px;
+  inset-inline-start: 16px;
 }
 
 .search-wrap {
@@ -783,17 +790,25 @@ html[lang="he"] .demo-pill {
 }
 
 .fab {
-  position: absolute;
+  position: relative;
   z-index: 1100;
-  inset-inline-end: 16px;
-  bottom: 168px;
   border: 0;
   border-radius: 999px;
-  background: var(--accent);
+  background: #DC2626;
   color: white;
   font-weight: 700;
-  padding: 14px 16px;
-  box-shadow: 0 8px 18px rgba(255, 122, 69, 0.28);
+  min-height: 42px;
+  padding: 10px 16px;
+  box-shadow: 0 8px 18px rgba(220, 38, 38, 0.34);
+  cursor: pointer;
+}
+
+.fab:hover {
+  background: #B91C1C;
+}
+
+.fab:active {
+  background: #991B1B;
 }
 
 .bottom-nav {
@@ -1003,7 +1018,11 @@ video.photo-hero {
   .leaflet-bottom { bottom: 12px; }
   html[dir="rtl"] .leaflet-bottom.leaflet-left { left: 12px; }
   html[dir="ltr"] .leaflet-bottom.leaflet-right { right: 12px; }
-  .bottom-nav, .fab { display: none; }
+  .bottom-nav { display: none; }
+  .fab-wrap {
+    top: 64px;
+    inset-inline-start: 16px;
+  }
   .desktop-actions { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
   .toast { bottom: 24px; }
   html[dir="ltr"] .toast { left: calc(50% + 210px); }
@@ -1027,8 +1046,10 @@ video.photo-hero {
   }
   .is-pinning .map-style-switch,
   .is-pinning .map-controls,
+  .is-pinning .fab-wrap,
   .sheet-open .map-style-switch,
   .sheet-open .map-controls,
+  .sheet-open .fab-wrap,
   .sheet-open .search-banner { display: none; }
   .pin-banner {
     position: absolute;
@@ -1104,16 +1125,17 @@ video.photo-hero {
     display: block;
     position: absolute;
     z-index: 1100;
-    inset-inline-end: 16px;
-    bottom: calc(124px + env(safe-area-inset-bottom));
+    top: calc(56px + env(safe-area-inset-top));
+    inset-inline-start: 12px;
+    inset-inline-end: auto;
+    bottom: auto;
   }
   .fab {
     position: relative;
     inset: auto;
-    bottom: auto;
-    min-width: 52px;
-    min-height: 52px;
-    padding: 12px 16px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 14px;
     border-radius: 999px;
     font-size: 15px;
     line-height: 1.2;
