@@ -13,7 +13,7 @@ export type GeocodeHit = {
 type CacheEntry = { at: number; ttl: number; hits: GeocodeHit[] };
 
 const cache = new Map<string, CacheEntry>();
-const USER_AGENT = "SpotPeek/1.0 (https://eyeon.apps.grok.bot)";
+const USER_AGENT = "PeekSpot/1.0 (https://eyeon.apps.grok.bot)";
 let nominatimChain = Promise.resolve();
 let lastNominatimAt = 0;
 const CITY_TYPES = new Set([

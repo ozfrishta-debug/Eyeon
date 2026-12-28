@@ -947,11 +947,11 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
 }
 
 function mediaFilename(blob: Blob, isVideo: boolean) {
-  if (!isVideo) return "spotpeek.jpg";
+  if (!isVideo) return "peekspot.jpg";
   if (blob instanceof File && blob.name) return blob.name;
-  if (blob.type.includes("mp4")) return "spotpeek.mp4";
-  if (blob.type.includes("quicktime")) return "spotpeek.mov";
-  return "spotpeek.webm";
+  if (blob.type.includes("mp4")) return "peekspot.mp4";
+  if (blob.type.includes("quicktime")) return "peekspot.mov";
+  return "peekspot.webm";
 }
 
 function SpotSummary({ spots }: { spots: ShotSpot[] }) {

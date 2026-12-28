@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-const DISMISS_KEY = "spotpeek_install_dismissed";
+const DISMISS_KEY = "peekspot_install_dismissed";
+const INSTALL_ICON = "/icons/icon-192.png";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -49,8 +50,8 @@ export function InstallAppButton({ className = "ghost" }: { className?: string }
   if (hidden) return null;
 
   return (
-    <button className={className} type="button" onClick={() => window.dispatchEvent(new Event("spotpeek-install"))}>
-      התקן את SpotPeek
+    <button className={className} type="button" onClick={() => window.dispatchEvent(new Event("peekspot-install"))}>
+      התקן את PeekSpot
     </button>
   );
 }
@@ -80,15 +81,15 @@ export default function PwaInstall({ blocked }: { blocked: boolean }) {
       setShowHelp(false);
     };
     const onInstallClick = () => {
-      window.dispatchEvent(new CustomEvent("spotpeek-install-start"));
+      window.dispatchEvent(new CustomEvent("peekspot-install-start"));
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
-    window.addEventListener("spotpeek-install", onInstallClick);
+    window.addEventListener("peekspot-install", onInstallClick);
     return () => {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
-      window.removeEventListener("spotpeek-install", onInstallClick);
+      window.removeEventListener("peekspot-install", onInstallClick);
     };
   }, []);
 
@@ -96,8 +97,8 @@ export default function PwaInstall({ blocked }: { blocked: boolean }) {
     const onStart = () => {
       void startInstall();
     };
-    window.addEventListener("spotpeek-install-start", onStart);
-    return () => window.removeEventListener("spotpeek-install-start", onStart);
+    window.addEventListener("peekspot-install-start", onStart);
+    return () => window.removeEventListener("peekspot-install-start", onStart);
   });
 
   async function startInstall() {
@@ -126,9 +127,10 @@ export default function PwaInstall({ blocked }: { blocked: boolean }) {
   return (
     <>
       {!dismissed && !blocked && !showHelp && (
-        <div className="install-banner" role="dialog" aria-label="התקן את SpotPeek">
+        <div className="install-banner" role="dialog" aria-label="התקן את PeekSpot">
+          <img className="install-banner-icon" src={INSTALL_ICON} alt="" width={40} height={40} />
           <div className="install-banner-copy">
-            <strong>התקן את SpotPeek</strong>
+            <strong>התקן את PeekSpot</strong>
             <span>הוסף למסך הבית</span>
           </div>
           <button className="install-banner-action" type="button" onClick={() => void startInstall()}>
@@ -140,7 +142,8 @@ export default function PwaInstall({ blocked }: { blocked: boolean }) {
       {showHelp && (
         <div className="install-sheet" role="dialog" aria-modal="true" aria-label="הוסף למסך הבית">
           <div className="install-sheet-card">
-            <strong>הוסף למסך הבית</strong>
+            <img className="install-sheet-icon" src={INSTALL_ICON} alt="PeekSpot" width={72} height={72} />
+            <strong>הוסף את PeekSpot למסך הבית</strong>
             <ol>
               <li>לחצו על כפתור השיתוף{isIos() ? " בסרגל של Safari" : ""}.</li>
               <li>בחרו ״הוסף למסך הבית״.</li>

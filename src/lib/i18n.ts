@@ -22,7 +22,7 @@ export function applyLocale() {
   const root = document.documentElement;
   root.lang = "he";
   root.dir = "rtl";
-  document.title = "SpotPeek — צילומים חיים מכל מקום";
+  document.title = "PeekSpot — צילומים חיים מכל מקום";
   try {
     window.localStorage.removeItem(LOCALE_KEY);
   } catch {

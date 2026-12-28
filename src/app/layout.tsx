@@ -19,17 +19,18 @@ const heebo = Heebo({
 });
 
 export const metadata: Metadata = {
-  title: "SpotPeek — צילומים חיים מכל מקום",
+  title: "PeekSpot — צילומים חיים מכל מקום",
   description: "בקשת צילום חי מכל מקום על המפה",
-  applicationName: "SpotPeek",
+  applicationName: "PeekSpot",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "SpotPeek",
+    title: "PeekSpot",
     statusBarStyle: "black-translucent",
   },
   icons: {
     icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
       { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
@@ -41,7 +42,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#10141c",
+  themeColor: "#010010",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -50,14 +51,17 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{localStorage.removeItem("eyeon_lang");document.documentElement.lang="he";document.documentElement.dir="rtl";document.title="SpotPeek — צילומים חיים מכל מקום";}catch(e){}`,
+            __html: `try{localStorage.removeItem("eyeon_lang");document.documentElement.lang="he";document.documentElement.dir="rtl";document.title="PeekSpot — צילומים חיים מכל מקום";}catch(e){}`,
           }}
         />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="SpotPeek" />
+        <meta name="apple-mobile-web-app-title" content="PeekSpot" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <meta property="og:title" content="SpotPeek" />
+        <meta property="og:title" content="PeekSpot" />
+        <meta property="og:description" content="בקשת צילום חי מכל מקום על המפה" />
         <meta property="og:image" content="/og.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
         <meta property="og:image:width" content="1200" />

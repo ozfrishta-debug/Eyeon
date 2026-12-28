@@ -1,6 +1,6 @@
-# SpotPeek
+# PeekSpot
 
-SpotPeek is a mobile-first demo app for requesting a live photo, video, or drone shot from a specific place on the map, and for fulfilling nearby requests.
+PeekSpot is a mobile-first demo app for requesting a live photo, video, or drone shot from a specific place on the map, and for fulfilling nearby requests.
 
 ## Demo Mode
 

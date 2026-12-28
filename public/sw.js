@@ -1,12 +1,12 @@
-const CACHE = "spotpeek-shell-v1";
+const CACHE = "peekspot-shell-v2";
 const SHELL = [
   "/manifest.webmanifest",
+  "/favicon.ico",
   "/favicon-32.png",
   "/apple-touch-icon.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-512-maskable.png",
-  "/icon.svg",
 ];
 
 self.addEventListener("install", (event) => {
@@ -28,9 +28,9 @@ self.addEventListener("message", (event) => {
 function isStaticAsset(url) {
   return (
     url.pathname.startsWith("/icons/") ||
+    url.pathname === "/favicon.ico" ||
     url.pathname === "/favicon-32.png" ||
     url.pathname === "/apple-touch-icon.png" ||
-    url.pathname === "/icon.svg" ||
     url.pathname === "/manifest.webmanifest" ||
     url.pathname.startsWith("/_next/static/")
   );

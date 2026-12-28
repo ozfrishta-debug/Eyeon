@@ -636,6 +636,14 @@ html[lang="he"] .bounty-pin.is-compact {
   box-shadow: 0 10px 24px rgba(16, 20, 28, 0.28);
 }
 
+.install-banner-icon,
+.install-sheet-icon {
+  border-radius: 10px;
+  object-fit: cover;
+  flex: none;
+  background: #010010;
+}
+
 .install-banner-copy {
   flex: 1;
   min-width: 0;
@@ -691,6 +699,12 @@ html[lang="he"] .bounty-pin.is-compact {
   background: rgba(16, 20, 28, 0.98);
   border: 1px solid var(--line);
   color: var(--cream);
+}
+
+.install-sheet-icon {
+  display: block;
+  margin: 0 auto 10px;
+  border-radius: 16px;
 }
 
 .install-sheet-card ol {
