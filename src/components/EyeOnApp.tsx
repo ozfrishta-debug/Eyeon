@@ -11,6 +11,7 @@ import { useI18n } from "@/lib/locale";
 import { MAX_SHOT_SPOTS, requestSpots, type ShotSpot } from "@/lib/spots";
 import { validLatLng } from "@/lib/validate";
 import type { PickerMarker } from "./WorldMap";
+import PwaInstall, { InstallAppButton } from "./PwaInstall";
 
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
 
@@ -656,6 +657,8 @@ export default function EyeOnApp() {
         </section>
       )}
 
+      <PwaInstall blocked={requestPicker || sheetOpen} />
+
       {(sheetCollapsed || sheet.kind === "none") && !requestPicker ? (
         <div className="fab-wrap">
           <button className="fab" type="button" aria-label={t("fabRequest")} onClick={() => startRequestPicker()}>
@@ -1289,6 +1292,7 @@ function WalletView(props: Parameters<typeof Panel>[0]) {
         </div>
         <button className="primary" onClick={topup}>{t("topUp")}</button>
       </div>
+      <InstallAppButton />
       <div className="card">
         <div className="muted">{t("displayName")}</div>
         <div className="row" style={{ marginTop: 8 }}>

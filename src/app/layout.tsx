@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, Heebo, Outfit } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
@@ -20,12 +20,28 @@ const heebo = Heebo({
 
 export const metadata: Metadata = {
   title: "SpotPeek — צילומים חיים מכל מקום",
-  description: "בקשו תמונה, סרטון או צילום רחפן מכל נקודה על המפה, ומלאו בקשות קרובות.",
+  description: "בקשת צילום חי מכל מקום על המפה",
   applicationName: "SpotPeek",
+  manifest: "/manifest.webmanifest",
   appleWebApp: {
-    title: "SpotPeek",
     capable: true,
+    title: "SpotPeek",
+    statusBarStyle: "black-translucent",
   },
+  icons: {
+    icon: [
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#10141c",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -37,6 +53,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             __html: `try{localStorage.removeItem("eyeon_lang");document.documentElement.lang="he";document.documentElement.dir="rtl";document.title="SpotPeek — צילומים חיים מכל מקום";}catch(e){}`,
           }}
         />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="SpotPeek" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <meta property="og:title" content="SpotPeek" />
         <meta property="og:image" content="/og.jpg" />
         <meta property="og:image:type" content="image/jpeg" />

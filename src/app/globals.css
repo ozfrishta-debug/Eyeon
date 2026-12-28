@@ -618,6 +618,90 @@ html[lang="he"] .bounty-pin.is-compact {
   overflow: hidden;
 }
 
+.install-banner {
+  position: absolute;
+  z-index: 1150;
+  left: 50%;
+  bottom: calc(176px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(340px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: rgba(16, 20, 28, 0.94);
+  border: 1px solid var(--line);
+  color: var(--cream);
+  box-shadow: 0 10px 24px rgba(16, 20, 28, 0.28);
+}
+
+.install-banner-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.install-banner-copy span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.install-banner-action,
+.install-banner-close {
+  border: 0;
+  cursor: pointer;
+}
+
+.install-banner-action {
+  border-radius: 999px;
+  background: #2563eb;
+  color: white;
+  font-weight: 700;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+
+.install-banner-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(244, 239, 230, 0.1);
+  color: var(--cream);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.install-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 1400;
+  display: grid;
+  place-items: end center;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(8, 10, 16, 0.46);
+}
+
+.install-sheet-card {
+  width: min(420px, 100%);
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(16, 20, 28, 0.98);
+  border: 1px solid var(--line);
+  color: var(--cream);
+}
+
+.install-sheet-card ol {
+  margin: 10px 0 14px;
+  padding-inline-start: 1.2em;
+}
+
+.install-sheet-card li + li {
+  margin-top: 6px;
+}
+
 .icon-btn, .search-box, .chip, .sheet, .sidebar, .fab, .toast {
   backdrop-filter: blur(16px);
 }
@@ -1022,6 +1106,14 @@ video.photo-hero {
   .fab-wrap {
     top: 64px;
     inset-inline-start: 16px;
+  }
+  html[dir="rtl"] .install-banner {
+    left: calc(50% - 210px);
+    bottom: 16px;
+  }
+  html[dir="ltr"] .install-banner {
+    left: calc(50% + 210px);
+    bottom: 16px;
   }
   .desktop-actions { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
   .toast { bottom: 24px; }
