@@ -5,6 +5,7 @@ import { sql, withTransaction } from "@/lib/db";
 import { getRequest } from "@/lib/queries";
 import { asNumber, newId } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
+import { PAYMENTS_ENABLED, paymentsOffError } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ const TIPS = new Set([100, 200, 500]);
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const originError = assertMutationOrigin(request);
   if (originError) return error(originError, 403);
+  if (!PAYMENTS_ENABLED) return error(paymentsOffError());
   await ready();
   const { user, cookie } = await resolveUser();
   if (!rateLimit(`tip:${user.id}`, 12, 60_000)) return error("Too many tips, try again shortly", 429);

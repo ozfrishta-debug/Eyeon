@@ -4,12 +4,14 @@ import { ready } from "@/lib/ready";
 import { withTransaction } from "@/lib/db";
 import { newId } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
+import { PAYMENTS_ENABLED, paymentsOffError } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const originError = assertMutationOrigin(request);
   if (originError) return error(originError, 403);
+  if (!PAYMENTS_ENABLED) return error(paymentsOffError());
   await ready();
   const { user, cookie } = await resolveUser();
   if (!rateLimit(`topup:${user.id}`, 8, 60_000)) return error("Top-up limit reached for now", 429);

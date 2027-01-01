@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PhotoRequest } from "@/lib/types";
+import { PAYMENTS_ENABLED } from "@/lib/config";
 import { localizedBadge, t, type Locale } from "@/lib/i18n";
 import { requestSpots, type ShotSpot } from "@/lib/spots";
 
@@ -277,7 +278,7 @@ export default function WorldMap({
           marker.addTo(layer);
         } else if (request.status === "open") {
           const compactPin = compact && !selected;
-          const price = request.bountyCents > 0 ? `$${Math.round(request.bountyCents / 100)}` : "•";
+          const price = PAYMENTS_ENABLED && request.bountyCents > 0 ? `$${Math.round(request.bountyCents / 100)}` : "•";
           const icon = L.divIcon({
             className: "pin-wrap",
             html: compactPin

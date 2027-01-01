@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LedgerEntry, PhotoRequest, RequestType, UserPublic } from "@/lib/types";
+import { FREE_REQUEST_TYPES, PAYMENTS_ENABLED } from "@/lib/config";
 import { EXPIRY_OPTIONS, REQUEST_TYPES, defaultCustomCents, isCustomPrice } from "@/lib/types";
 import { api, compressImage, formatStamp, money } from "@/lib/format";
 import { expiryLabel, ledgerLabel, localizedBadge, requestTypeCopy, statusLabel, timeAgoLabel, timeLeftLabel } from "@/lib/i18n";
@@ -631,7 +632,9 @@ export default function EyeOnApp() {
         </div>
         <div className="desktop-actions">
           <button className="primary" onClick={() => startRequestPicker()}>{t("requestMedia")}</button>
-          <button className="ghost" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); setSheetCollapsed(false); }}>{t("wallet")}</button>
+          {PAYMENTS_ENABLED && (
+            <button className="ghost" onClick={() => { setTab("wallet"); setSheet({ kind: "wallet" }); setSheetCollapsed(false); }}>{t("wallet")}</button>
+          )}
         </div>
         <div className="row" style={{ marginBottom: 10 }}>
           {(["map", "requests"] as Tab[]).map((item) => (
@@ -667,11 +670,11 @@ export default function EyeOnApp() {
         </div>
       ) : null}
 
-      <nav className="bottom-nav">
+      <nav className={`bottom-nav ${PAYMENTS_ENABLED ? "" : "is-free"}`}>
         {([
           ["map", t("map")],
           ["requests", t("requests")],
-          ["wallet", t("walletNav")],
+          ...(PAYMENTS_ENABLED ? [["wallet", t("walletNav")] as [Tab, string]] : []),
         ] as Array<[Tab, string]>).map(([id, label]) => (
           <button
             key={id}
@@ -747,7 +750,7 @@ function Panel(props: {
   if (sheet.kind === "request" && props.selectedRequest) {
     return <RequestDetail {...props} request={props.selectedRequest} />;
   }
-  if (sheet.kind === "wallet" || tab === "wallet") {
+  if (PAYMENTS_ENABLED && (sheet.kind === "wallet" || tab === "wallet")) {
     return <WalletView {...props} />;
   }
   return <RequestList {...props} />;
@@ -765,16 +768,19 @@ function RequestList(props: Parameters<typeof Panel>[0]) {
         <button className={`chip ${props.requestFilter === "open" ? "active" : ""}`} onClick={() => props.onRequestFilter("open")}>{t("open")}</button>
         <button className={`chip ${props.requestFilter === "fulfilled" ? "active" : ""}`} onClick={() => props.onRequestFilter("fulfilled")}>{t("fulfilled")}</button>
         <button className={`chip ${props.requestSort === "newest" ? "active" : ""}`} onClick={() => props.onRequestSort("newest")}>{t("newest")}</button>
-        <button className={`chip ${props.requestSort === "bounty" ? "active" : ""}`} onClick={() => props.onRequestSort("bounty")}>{t("highestBounty")}</button>
+        {PAYMENTS_ENABLED && (
+          <button className={`chip ${props.requestSort === "bounty" ? "active" : ""}`} onClick={() => props.onRequestSort("bounty")}>{t("highestBounty")}</button>
+        )}
       </div>
       <div className="row" style={{ flexWrap: "wrap" }}>
         <button className={`chip ${props.typeFilter === "all" ? "active" : ""}`} onClick={() => props.onTypeFilter("all")}>{t("allTypes")}</button>
-        {REQUEST_TYPES.map((item) => (
+        {REQUEST_TYPES.filter((item) => PAYMENTS_ENABLED || FREE_REQUEST_TYPES.includes(item.id)).map((item) => (
           <button key={item.id} className={`chip ${props.typeFilter === item.id ? "active" : ""}`} onClick={() => props.onTypeFilter(item.id)}>
             {requestTypeCopy(locale, item.id).title}
           </button>
         ))}
       </div>
+      {!PAYMENTS_ENABLED && <InstallAppButton />}
       {props.requests.length === 0 && <p className="muted">{t("noRequests")}</p>}
       {props.requests.map((item) => (
         <div key={item.id} className="card">
@@ -801,13 +807,14 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
   const [custom, setCustom] = useState("10");
   const [expiryId, setExpiryId] = useState<(typeof EXPIRY_OPTIONS)[number]["id"]>("2h");
   const [busy, setBusy] = useState(false);
-  const customPrice = isCustomPrice(requestType);
+  const customPrice = PAYMENTS_ENABLED && isCustomPrice(requestType);
   const spotCount = Math.max(1, props.draftSpots.length);
-  const lockedPrice = requestType === "free_photo" || requestType === "free_video"
+  const lockedPrice = !PAYMENTS_ENABLED || requestType === "free_photo" || requestType === "free_video"
     ? 0
     : requestType === "paid_photo_1" || requestType === "paid_video"
       ? 100 * spotCount
       : null;
+  const visibleTypes = REQUEST_TYPES.filter((item) => PAYMENTS_ENABLED || FREE_REQUEST_TYPES.includes(item.id));
   const draftSpots = props.draftSpots.length > 0
     ? props.draftSpots
     : props.draftPin
@@ -866,7 +873,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
         <button className="tiny" onClick={props.onClose}>{t("close")}</button>
       </div>
       <div className="type-grid">
-        {REQUEST_TYPES.map((item) => (
+        {visibleTypes.map((item) => (
           <button
             key={item.id}
             className={`type-card ${requestType === item.id ? "active" : ""}`}
@@ -874,7 +881,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           >
             <span className="type-icon">{item.icon}</span>
             <strong>{requestTypeCopy(locale, item.id).title}</strong>
-            <span>{requestTypeCopy(locale, item.id).priceLabel}</span>
+            {PAYMENTS_ENABLED && <span>{requestTypeCopy(locale, item.id).priceLabel}</span>}
           </button>
         ))}
       </div>
@@ -890,7 +897,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
             ))}
           </ol>
           <button className="tiny" type="button" onClick={props.onAdjustDirection}>{t("adjustDirection")}</button>
-          {lockedPrice != null && lockedPrice > 0 && (
+          {PAYMENTS_ENABLED && lockedPrice != null && lockedPrice > 0 && (
             <span className="muted">{locale === "he" ? `$1 × ${spotCount} צילומים = $${spotCount}` : `$1 × ${spotCount} shots = $${spotCount}`}</span>
           )}
         </div>
@@ -913,7 +920,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
         onChange={(e) => setPrompt(e.target.value)}
         placeholder={requestType === "paid_drone" ? t("dronePrompt") : requestType === "special_request" ? t("specialPrompt") : t("placePrompt")}
       />
-      {customPrice ? (
+      {PAYMENTS_ENABLED && (customPrice ? (
         <input
           className="field"
           value={custom}
@@ -935,7 +942,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
           readOnly
           aria-label={t("lockedPrice")}
         />
-      )}
+      ))}
       <div className="row">
         {EXPIRY_OPTIONS.map((item) => (
           <button key={item.id} className={`chip ${expiryId === item.id ? "active" : ""}`} onClick={() => setExpiryId(item.id)}>{expiryLabel(locale, item.id)}</button>
@@ -1028,8 +1035,8 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
             {request.locationMode === "gps" ? t("gpsVerified") : t("demoLocation")} · {request.photographerName}
           </div>
           {request.capturedAt && <div className="muted">{formatStamp(request.capturedAt)}</div>}
-          {request.extraTipCents > 0 && <div>{t("extraTips")}: {money(request.extraTipCents)}</div>}
-          {mine && <TipButtons requestId={request.id} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
+          {PAYMENTS_ENABLED && request.extraTipCents > 0 && <div>{t("extraTips")}: {money(request.extraTipCents)}</div>}
+          {PAYMENTS_ENABLED && mine && <TipButtons requestId={request.id} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
         </>
       )}
       {request.status === "open" && !mine && <FulfillForm request={request} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
@@ -1171,7 +1178,7 @@ function FulfillForm({
       onMe(data.me);
       await onDone();
       onToast(
-        request.bountyCents > 0
+        PAYMENTS_ENABLED && request.bountyCents > 0
           ? `${isVideo ? t("videoSubmitted") : t("photoSubmitted")} ${money(request.bountyCents)} ${t("addedToWallet")}`
           : isVideo ? t("videoSubmitted") : t("photoSubmitted"),
       );

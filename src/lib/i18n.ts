@@ -1,3 +1,4 @@
+import { PAYMENTS_ENABLED } from "./config";
 import type { RequestType } from "./types";
 
 export type Locale = "he" | "en";
@@ -294,6 +295,18 @@ function dollars(bountyCents: number) {
 }
 
 export function localizedBadge(locale: Locale, type: RequestType, bountyCents: number): string {
+  if (!PAYMENTS_ENABLED) {
+    if (locale === "he") {
+      if (type === "free_photo" || type === "paid_photo_1") return "תמונה בחינם";
+      if (type === "free_video" || type === "paid_video") return "סרטון בחינם";
+      if (type === "paid_drone") return "צילום רחפן";
+      return "בקשה מיוחדת";
+    }
+    if (type === "free_photo" || type === "paid_photo_1") return "FREE PHOTO";
+    if (type === "free_video" || type === "paid_video") return "FREE VIDEO";
+    if (type === "paid_drone") return "DRONE";
+    return "SPECIAL";
+  }
   if (locale === "he") {
     if (type === "free_photo") return "תמונה בחינם";
     if (type === "paid_photo_1") return `תמונה • $${dollars(bountyCents)}`;
@@ -388,6 +401,7 @@ const apiErrors: Record<string, string> = {
   "Capture time is invalid": "זמן הצילום לא תקין",
   "Too many requests, try again shortly": "יותר מדי בקשות, נסו שוב בעוד רגע",
   "Add a place and a short description of what you want to see": "הוסיפו מקום ותיאור קצר של מה שתרצו לראות",
+  "Paid requests are turned off": "בקשות בתשלום כבויות כרגע",
   "Choose a request type and a valid price": "בחרו סוג בקשה ומחיר תקין",
   "Pick an expiration window": "בחרו חלון תפוגה",
   "Choose a camera direction from 0 to 359 degrees": "בחרו כיוון מצלמה בין 0 ל-359 מעלות",

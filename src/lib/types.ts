@@ -94,7 +94,11 @@ export function defaultCustomCents(type: RequestType) {
   return null;
 }
 
-export function priceForType(type: RequestType, customCents: number | null, spotCount = 1): number | null {
+export function priceForType(type: RequestType, customCents: number | null, spotCount = 1, paymentsEnabled = true): number | null {
+  if (!paymentsEnabled) {
+    if (type === "free_photo" || type === "free_video" || type === "special_request") return 0;
+    return null;
+  }
   const count = Number.isInteger(spotCount) && spotCount > 0 ? spotCount : 1;
   if (type === "free_photo" || type === "free_video") return 0;
   if (type === "paid_photo_1" || type === "paid_video") return 100 * count;

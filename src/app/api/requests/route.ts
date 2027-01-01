@@ -5,6 +5,7 @@ import { withTransaction } from "@/lib/db";
 import { getRequest, listRequests } from "@/lib/queries";
 import { asNumber, cleanText, newId, validLatLng } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
+import { PAYMENTS_ENABLED, isFreeLaunchType, paymentsOffError } from "@/lib/config";
 import { EXPIRY_OPTIONS, isRequestType, mediaKindFor, priceForType } from "@/lib/types";
 import { normalizeHeading } from "@/lib/heading";
 import { parseShotSpots } from "@/lib/spots";
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
       ? [{ lat, lng, headingDeg }]
       : null
   );
-  const bountyCents = requestType && spots ? priceForType(requestType, customCents, spots.length) : null;
+  const bountyCents = requestType && spots ? priceForType(requestType, customCents, spots.length, PAYMENTS_ENABLED) : null;
 
   if (!prompt || !placeName || !spots) {
     return error("Add a place and a short description of what you want to see");
@@ -50,8 +51,14 @@ export async function POST(request: Request) {
   if ((body?.spots != null || body?.markers != null) && parsedSpots == null) {
     return error("Add between 1 and 8 valid shot spots");
   }
+  if (!PAYMENTS_ENABLED && requestType && (!isFreeLaunchType(requestType) || (customCents != null && customCents > 0))) {
+    return error(paymentsOffError());
+  }
   if (!requestType || bountyCents == null) {
     return error("Choose a request type and a valid price");
+  }
+  if (!PAYMENTS_ENABLED && bountyCents > 0) {
+    return error(paymentsOffError());
   }
   const mediaKind = mediaKindFor(requestType);
   if (!expiry) return error("Pick an expiration window");
@@ -95,5 +102,9 @@ export async function POST(request: Request) {
   await emitEvent("request", { id });
   const created = await getRequest(id);
   const requests = await listRequests();
-  return withSessionCookie(json({ request: created, requests, me: { ...user, walletCents: user.walletCents - bountyCents } }), cookie);
+  return withSessionCookie(json({
+    request: created,
+    requests,
+    me: { ...user, walletCents: PAYMENTS_ENABLED ? user.walletCents - bountyCents : user.walletCents },
+  }), cookie);
 }

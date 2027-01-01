@@ -924,6 +924,10 @@ html[lang="he"] .demo-pill {
   padding: 6px;
 }
 
+.bottom-nav.is-free {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .bottom-nav button {
   border: 0;
   background: transparent;
