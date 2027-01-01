@@ -51,7 +51,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{localStorage.removeItem("eyeon_lang");document.documentElement.lang="he";document.documentElement.dir="rtl";document.title="PeekSpot — צילומים חיים מכל מקום";}catch(e){}`,
+            __html: `try{localStorage.removeItem("eyeon_lang");document.documentElement.lang="he";document.documentElement.dir="rtl";if(!location.pathname.startsWith("/privacy"))document.title="PeekSpot — צילומים חיים מכל מקום";}catch(e){}`,
           }}
         />
         <link rel="icon" href="/favicon.ico" sizes="any" />

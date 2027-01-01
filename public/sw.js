@@ -1,4 +1,4 @@
-const CACHE = "peekspot-shell-v3";
+const CACHE = "peekspot-shell-v4";
 const SHELL = [
   "/manifest.webmanifest",
   "/favicon.ico",
@@ -32,6 +32,7 @@ function isStaticAsset(url) {
     url.pathname === "/favicon-32.png" ||
     url.pathname === "/apple-touch-icon.png" ||
     url.pathname === "/manifest.webmanifest" ||
+    url.pathname === "/.well-known/assetlinks.json" ||
     url.pathname.startsWith("/_next/static/")
   );
 }

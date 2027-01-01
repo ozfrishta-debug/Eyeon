@@ -781,6 +781,7 @@ function RequestList(props: Parameters<typeof Panel>[0]) {
         ))}
       </div>
       {!PAYMENTS_ENABLED && <InstallAppButton />}
+      <a className="privacy-link" href="/privacy">{locale === "he" ? "מדיניות פרטיות" : "Privacy policy"}</a>
       {props.requests.length === 0 && <p className="muted">{t("noRequests")}</p>}
       {props.requests.map((item) => (
         <div key={item.id} className="card">
@@ -949,6 +950,7 @@ function CreateRequestForm(props: Parameters<typeof Panel>[0]) {
         ))}
       </div>
       <button className="primary" disabled={busy} onClick={submit}>{busy ? t("posting") : lockedPrice === 0 ? t("postFreeRequest") : t("postRequest")}</button>
+      <a className="privacy-link" href="/privacy">{locale === "he" ? "מדיניות פרטיות" : "Privacy policy"}</a>
     </div>
   );
 }
