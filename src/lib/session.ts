@@ -56,6 +56,11 @@ export function sessionCookie(token: string) {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure ? "; Secure" : ""}`;
 }
 
+export function clearSessionCookie() {
+  const secure = process.env.NODE_ENV === "production";
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
+}
+
 export async function requireUser(): Promise<UserPublic> {
   const existing = await readSessionUser();
   if (existing) return existing;

@@ -4,6 +4,8 @@ import { ready } from "@/lib/ready";
 import { sql } from "@/lib/db";
 import { cleanDisplayName } from "@/lib/validate";
 import { emitEvent } from "@/lib/events";
+import { clearSessionCookie, readSessionUser } from "@/lib/session";
+import { deleteUserData } from "@/lib/delete-account";
 
 export const dynamic = "force-dynamic";
 
@@ -25,4 +27,19 @@ export async function PATCH(request: Request) {
   await sql(`update users set display_name = $1 where id = $2`, [displayName, user.id]);
   await emitEvent("user", { id: user.id });
   return withSessionCookie(json({ me: { ...user, displayName } }), cookie);
+}
+
+export async function DELETE(request: Request) {
+  const originError = assertMutationOrigin(request);
+  if (originError) return error(originError, 403);
+  await ready();
+  const user = await readSessionUser();
+  if (user && !rateLimit(`delete:${user.id}`, 5, 60_000)) return error("Slow down a moment", 429);
+  if (user) {
+    await deleteUserData(user.id);
+    await emitEvent("user-deleted", { id: user.id });
+  }
+  const response = json({ ok: true });
+  response.headers.append("set-cookie", clearSessionCookie());
+  return response;
 }

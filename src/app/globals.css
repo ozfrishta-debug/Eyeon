@@ -122,6 +122,29 @@ html, body {
   font-size: 12px;
 }
 
+.delete-data { margin-top: 8px; }
+.delete-data-btn { color: var(--danger); }
+.delete-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(1, 0, 16, 0.72);
+}
+.delete-dialog-card {
+  width: min(420px, 100%);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--cream);
+}
+.delete-dialog-card h2 { margin: 0 0 8px; font-size: 20px; }
+.delete-dialog-card p { margin: 0 0 14px; line-height: 1.45; }
+.delete-error { color: var(--danger); }
+
 html[lang="he"] body,
 html[lang="he"] button,
 html[lang="he"] input,

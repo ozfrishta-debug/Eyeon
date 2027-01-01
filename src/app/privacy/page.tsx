@@ -6,6 +6,7 @@ import {
   PRIVACY_EFFECTIVE_DATE_EN,
   PRIVACY_OPERATOR,
 } from "@/lib/config";
+import DeleteDataControl from "@/components/DeleteDataControl";
 
 export const metadata: Metadata = {
   title: "מדיניות פרטיות — PeekSpot",
@@ -67,7 +68,7 @@ export default function PrivacyPage() {
         <p>
           פרופילים, הפעלות, בקשות, העלאות, חוות דעת ורישומי ארנק נשמרים במסד הנתונים ואין כרגע מחיקה אוטומטית אחרי תפוגת בקשה.
           בקשה שפג תוקפה נשארת שמורה, גם אם אי אפשר למלא אותה יותר.
-          אפשר לבקש מחיקה בכתובת שלמטה.
+          אפשר למחוק את הנתונים מתוך האפליקציה, או לקרוא איך לעשות זאת בעמוד מחיקת הנתונים.
         </p>
 
         <h2>שירותים חיצוניים</h2>
@@ -84,12 +85,20 @@ export default function PrivacyPage() {
         <h2>ילדים</h2>
         <p>PeekSpot לא מיועד לילדים מתחת לגיל 13, ואיננו אוספים ביודעין מידע מילדים מתחת לגיל 13.</p>
 
-        <h2>בקשת מחיקה</h2>
+        <h2>מחיקת נתונים</h2>
         <p>
-          כדי לבקש מחיקה של הפרופיל, הבקשות או ההעלאות, כתבו אל{" "}
+          באפליקציה, ברשימת הבקשות, יש אפשרות <strong>מחק את הנתונים שלי</strong>.
+          אחרי אישור נמחקים מהשרת הפרופיל האנונימי, ההפעלות, הבקשות של הפרופיל, ההעלאות והקבצים שלהן, חוות הדעת ורישומי הארנק.
+          ההפעלה והאחסון במכשיר מתנקים, והאפליקציה מתחילה מחדש עם פרופיל חדש.
+        </p>
+        <p>
+          ההסבר המלא נמצא בעמוד <Link href="/delete-account">מחיקת נתונים</Link>.
+        </p>
+        <DeleteDataControl />
+        <p>
+          אם אין גישה לאפליקציה, אפשר גם לכתוב אל{" "}
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-          {" "}וציינו את שם התצוגה שמופיע באפליקציה.
-          נמחק את המידע שמשויך לבקשה, אלא אם חובה לשמור אותו לפי דין.
+          {" "}ולציין את שם התצוגה. נמחק את המידע שמשויך לבקשה, אלא אם חובה לשמור אותו לפי דין.
         </p>
       </article>
 
@@ -144,7 +153,7 @@ export default function PrivacyPage() {
         <p>
           Profiles, sessions, requests, uploads, reviews, and wallet records stay in the database. There is currently no automatic deletion after a request expires.
           An expired request remains stored even though it can no longer be fulfilled.
-          You can ask for deletion at the address below.
+          You can delete the data from the app, or read how to do that on the data deletion page.
         </p>
 
         <h2>Third-party services</h2>
@@ -161,12 +170,17 @@ export default function PrivacyPage() {
         <h2>Children</h2>
         <p>PeekSpot is not directed at children under 13, and we do not knowingly collect data from children under 13.</p>
 
-        <h2>Deletion requests</h2>
+        <h2>Data deletion</h2>
         <p>
-          To ask for deletion of a profile, requests, or uploads, email{" "}
+          In the app, the requests list includes <strong>Delete my data</strong> (<span lang="he">מחק את הנתונים שלי</span>).
+          After confirmation, the server deletes the anonymous profile, sessions, that profile’s requests, uploads and their files, reviews, and ledger rows.
+          The session and on-device storage are cleared, and the app starts again with a new profile.
+        </p>
+        <p>
+          The full instructions are on the <Link href="/delete-account">data deletion</Link> page.
+          If you cannot open the app, you can also email{" "}
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-          {" "}and include the display name shown in the app.
-          We will delete the data tied to that request unless the law requires us to keep it.
+          {" "}and include the display name. We will delete the data tied to that request unless the law requires us to keep it.
         </p>
       </article>
     </main>

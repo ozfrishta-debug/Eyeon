@@ -432,6 +432,7 @@ const apiErrors: Record<string, string> = {
   "Too many reports, try again shortly": "יותר מדי דיווחים, נסו שוב בעוד רגע",
   "You cannot report your own review": "אי אפשר לדווח על חוות דעת של עצמכם",
   "You already reported this review": "כבר דיווחתם על חוות הדעת הזו",
+  "Could not delete your data": "לא ניתן למחוק את הנתונים",
 };
 
 export function translateError(message: string, locale = typeof document === "undefined" ? "he" : document.documentElement.lang === "en" ? "en" : "he") {

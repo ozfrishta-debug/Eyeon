@@ -14,6 +14,7 @@ import { validLatLng } from "@/lib/validate";
 import type { PickerMarker } from "./WorldMap";
 import PwaInstall, { InstallAppButton } from "./PwaInstall";
 import PlaceSheet from "./PlaceSheet";
+import DeleteDataControl from "./DeleteDataControl";
 import { PLACE_MIN_ZOOM, type MapPlace } from "@/lib/overpass";
 
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
@@ -857,6 +858,7 @@ function RequestList(props: Parameters<typeof Panel>[0]) {
       </div>
       {!PAYMENTS_ENABLED && <InstallAppButton />}
       <a className="privacy-link" href="/privacy">{locale === "he" ? "מדיניות פרטיות" : "Privacy policy"}</a>
+      <DeleteDataControl compact />
       {props.requests.length === 0 && <p className="muted">{t("noRequests")}</p>}
       {props.requests.map((item) => (
         <div key={item.id} className="card">
