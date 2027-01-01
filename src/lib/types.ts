@@ -40,6 +40,8 @@ export type PhotoRequest = {
   extraTipCents: number;
   headingDeg: number | null;
   spots?: Array<{ lat: number; lng: number; headingDeg: number | null }>;
+  placeId?: string | null;
+  placeKind?: "restaurant" | "hotel" | null;
 };
 
 export type LedgerEntry = {

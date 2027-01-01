@@ -40,6 +40,81 @@ html, body {
   border-top: 1px solid var(--line);
 }
 
+.place-filters {
+  position: absolute;
+  z-index: 1040;
+  top: 112px;
+  inset-inline-end: 16px;
+  display: flex;
+  gap: 6px;
+}
+
+.place-pin {
+  width: 32px;
+  height: 32px;
+  border: 2px solid #1b2430;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.place-pin.is-restaurant { background: #ffe7c2; }
+.place-pin.is-hotel { background: #dce7ff; }
+
+.place-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.place-score strong { font-size: 28px; }
+
+.star-row {
+  display: flex;
+  gap: 4px;
+}
+
+.star-row button {
+  border: 0;
+  background: transparent;
+  color: #6d7788;
+  font-size: 26px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.star-row button.is-on { color: var(--gold); }
+
+.review-form textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--cream);
+  padding: 10px 12px;
+}
+
+.review-card img {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.onsite-badge {
+  border-radius: 999px;
+  background: rgba(62, 207, 191, 0.16);
+  color: var(--teal);
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
 .privacy-link {
   display: inline-block;
   margin-top: 4px;
@@ -1179,9 +1254,11 @@ video.photo-hero {
   }
   .is-pinning .map-style-switch,
   .is-pinning .map-controls,
+  .is-pinning .place-filters,
   .is-pinning .fab-wrap,
   .sheet-open .map-style-switch,
   .sheet-open .map-controls,
+  .sheet-open .place-filters,
   .sheet-open .fab-wrap,
   .sheet-open .search-banner { display: none; }
   .pin-banner {

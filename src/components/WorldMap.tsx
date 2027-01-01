@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PhotoRequest } from "@/lib/types";
+import type { MapPlace } from "@/lib/overpass";
 import { PAYMENTS_ENABLED } from "@/lib/config";
 import { localizedBadge, t, type Locale } from "@/lib/i18n";
 import { requestSpots, type ShotSpot } from "@/lib/spots";
@@ -35,6 +36,10 @@ function readMapStyle(): MapStyle {
   }
 }
 
+function escapeAttr(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function storeMapStyle(style: MapStyle) {
   try {
     window.localStorage.setItem(MAP_STYLE_KEY, style);
@@ -63,7 +68,11 @@ type Props = {
   onPickerHeading: (id: string, headingDeg: number) => void;
   onSelectPicker: (id: string) => void;
   onSelectRequest: (id: string) => void;
+  onSelectPlace?: (place: MapPlace) => void;
   onViewport?: (viewport: MapViewport) => void;
+  places?: MapPlace[];
+  showRestaurants?: boolean;
+  showHotels?: boolean;
 };
 
 export default function WorldMap({
@@ -86,12 +95,17 @@ export default function WorldMap({
   onPickerHeading,
   onSelectPicker,
   onSelectRequest,
+  onSelectPlace,
   onViewport,
+  places = [],
+  showRestaurants = true,
+  showHotels = true,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const zoomRef = useRef<import("leaflet").Control.Zoom | null>(null);
   const layerRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const placeLayerRef = useRef<import("leaflet").LayerGroup | null>(null);
   const streetRef = useRef<import("leaflet").LayerGroup | null>(null);
   const satelliteRef = useRef<import("leaflet").LayerGroup | null>(null);
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
@@ -106,6 +120,7 @@ export default function WorldMap({
   const pickerHeadingChangeRef = useRef(onPickerHeading);
   const pickerSelectRef = useRef(onSelectPicker);
   const viewportRef = useRef(onViewport);
+  const placeSelectRef = useRef(onSelectPlace);
   const localeRef = useRef(locale);
   const [ready, setReady] = useState(false);
   const [mapZoom, setMapZoom] = useState(2.4);
@@ -118,6 +133,7 @@ export default function WorldMap({
   pickerSelectRef.current = onSelectPicker;
   if (!pinDraggingRef.current && !aimingRef.current) pickerStateRef.current = pickerMarkers;
   viewportRef.current = onViewport;
+  placeSelectRef.current = onSelectPlace;
   localeRef.current = locale;
   mapStyleRef.current = mapStyle;
 
@@ -214,6 +230,7 @@ export default function WorldMap({
       });
       map.on("moveend", emitViewport);
       layerRef.current = L.layerGroup().addTo(map);
+      placeLayerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       setMapZoom(map.getZoom());
       setReady(true);
@@ -365,6 +382,33 @@ export default function WorldMap({
     mobileMap,
     pickerActive,
   ]);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const layer = placeLayerRef.current;
+    if (!L || !layer) return;
+    layer.clearLayers();
+    for (const place of places) {
+      if (place.kind === "restaurant" && !showRestaurants) continue;
+      if (place.kind === "hotel" && !showHotels) continue;
+      const icon = L.divIcon({
+        className: "pin-wrap",
+        html: `<button class="place-pin ${place.kind === "hotel" ? "is-hotel" : "is-restaurant"}" type="button" aria-label="${escapeAttr(place.name)}">${place.kind === "hotel" ? "🏨" : "🍽️"}</button>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+      });
+      const marker = L.marker([place.lat, place.lng], { icon, zIndexOffset: 520 });
+      marker.on("click", (event) => {
+        L.DomEvent.stopPropagation(event);
+        if (pickerActive) {
+          clickRef.current(place.lat, place.lng);
+          return;
+        }
+        placeSelectRef.current?.(place);
+      });
+      marker.addTo(layer);
+    }
+  }, [places, showRestaurants, showHotels, pickerActive, ready]);
 
   useEffect(() => {
     const L = leafletRef.current;

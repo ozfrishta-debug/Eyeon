@@ -30,6 +30,8 @@ type RequestRow = {
   extra_tip_cents: number;
   heading_deg: number | null;
   spots_json: string | null;
+  place_id: string | null;
+  place_kind: string | null;
 };
 
 function iso(value: string | Date | null): string | null {
@@ -63,6 +65,8 @@ function mapRequest(row: RequestRow): PhotoRequest {
     capturedAt: iso(row.captured_at),
     extraTipCents: Number(row.extra_tip_cents),
     headingDeg: normalizeHeading(row.heading_deg),
+    placeId: row.place_id,
+    placeKind: row.place_kind === "hotel" || row.place_kind === "restaurant" ? row.place_kind : null,
     spots: spotsFromStored(row.spots_json, {
       lat: Number(row.lat),
       lng: Number(row.lng),
@@ -76,6 +80,7 @@ const REQUEST_SELECT = `
          r.request_type, r.media_kind, r.poster_url, r.status, r.expires_at, r.created_at,
          r.fulfilled_at, r.photographer_id, r.photo_url, r.capture_lat, r.capture_lng,
          r.location_mode, r.captured_at, r.extra_tip_cents, r.heading_deg, r.spots_json,
+         r.place_id, r.place_kind,
          ru.display_name as requester_name,
          pu.display_name as photographer_name
   from requests r

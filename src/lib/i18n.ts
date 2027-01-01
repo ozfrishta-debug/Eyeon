@@ -420,6 +420,18 @@ const apiErrors: Record<string, string> = {
   "Cross-site requests are blocked": "בקשות מאתר אחר חסומות",
   "Missing request origin": "חסר מקור הבקשה",
   "Something went wrong": "משהו השתבש",
+  "Too many place lookups, try again shortly": "יותר מדי חיפושי מקומות, נסו שוב בעוד רגע",
+  "Could not load places right now": "לא ניתן לטעון מקומות כרגע",
+  "Provide the visible map area": "צריך את אזור המפה הגלוי",
+  "Provide the local day": "צריך את היום המקומי",
+  "Choose a rating from 1 to 5": "בחרו דירוג בין 1 ל-5",
+  "Write a short review of up to 200 characters": "כתבו חוות דעת קצרה של עד 200 תווים",
+  "Add a photo to the review": "הוסיפו תמונה לחוות הדעת",
+  "Too many reviews, try again shortly": "יותר מדי חוות דעת, נסו שוב בעוד רגע",
+  "You already reviewed this place today": "כבר כתבתם חוות דעת על המקום הזה היום",
+  "Too many reports, try again shortly": "יותר מדי דיווחים, נסו שוב בעוד רגע",
+  "You cannot report your own review": "אי אפשר לדווח על חוות דעת של עצמכם",
+  "You already reported this review": "כבר דיווחתם על חוות הדעת הזו",
 };
 
 export function translateError(message: string, locale = typeof document === "undefined" ? "he" : document.documentElement.lang === "en" ? "en" : "he") {

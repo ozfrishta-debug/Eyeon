@@ -48,19 +48,24 @@ export default function PrivacyPage() {
             בשליחת מיקום דמו נשמרות נקודות מקום הבקשה עצמו, והצילום מסומן כמיקום דמו.
           </li>
           <li>
+            <strong>חוות דעת על מסעדות ובתי מלון.</strong> אפשר לכתוב חוות דעת להיום על מסעדה או בית מלון מהמפה.
+            נשמרים תמונה, דירוג בין 1 ל-5, טקסט קצר, ושם התצוגה. אם נשלח מיקום בזמן הכתיבה, נשמר מיקום מקורב כדי לסמן אם הכותב היה במקום, במרחק של עד כ-150 מטר.
+            אפשר לדווח על חוות דעת. אחרי כמה דיווחים היא מוסתרת.
+          </li>
+          <li>
             <strong>אחסון במכשיר.</strong> נשמרים במכשיר העדפת סגנון המפה והאם באנר ההתקנה נסגר.
           </li>
         </ul>
 
         <h2>מי יכול לראות את המידע</h2>
         <p>
-          בקשות פתוחות ומולאו, כולל שם התצוגה, המקום, התיאור, המדיה שהועלתה, נקודות הצילום ומיקום השליחה, מוצגות לכל מי שיכול לפתוח את האפליקציה.
+          בקשות פתוחות ומולאו, וחוות דעת מהיום, כולל שם התצוגה, המקום, התיאור, המדיה שהועלתה, נקודות הצילום ומיקום השליחה, מוצגות לכל מי שיכול לפתוח את האפליקציה.
           קובץ שהועלה זמין גם בכתובת הישירה שלו, בלי בדיקת התחברות. אין באפליקציה רשימת חברים או פרופיל ציבורי נפרד.
         </p>
 
         <h2>כמה זמן המידע נשמר</h2>
         <p>
-          פרופילים, הפעלות, בקשות, העלאות ורישומי ארנק נשמרים במסד הנתונים ואין כרגע מחיקה אוטומטית אחרי תפוגת בקשה.
+          פרופילים, הפעלות, בקשות, העלאות, חוות דעת ורישומי ארנק נשמרים במסד הנתונים ואין כרגע מחיקה אוטומטית אחרי תפוגת בקשה.
           בקשה שפג תוקפה נשארת שמורה, גם אם אי אפשר למלא אותה יותר.
           אפשר לבקש מחיקה בכתובת שלמטה.
         </p>
@@ -69,6 +74,7 @@ export default function PrivacyPage() {
         <ul>
           <li>אריחי מפה נטענים מ-OpenStreetMap, ואם הם לא זמינים מ-Esri ArcGIS. הבקשה לאריח כוללת את אזור המפה ואת כתובת ה-IP של הדפדפן.</li>
           <li>חיפוש מקום וזיהוי שם של נקודה נשלחים מהשרת אל Nominatim של OpenStreetMap, ואם צריך אל Photon של Komoot. נשלחים טקסט החיפוש או הקואורדינטות.</li>
+          <li>רשימת מסעדות ובתי מלון באזור המפה נטענת מנתוני OpenStreetMap דרך שירות Overpass, ואם הוא לא זמין דרך Nominatim. נשלח אזור המפה הגלוי.</li>
           <li>האפליקציה ומסד הנתונים מתארחים אצל ספק האחסון של האתר.</li>
         </ul>
 
@@ -119,19 +125,24 @@ export default function PrivacyPage() {
             A demo-location submit stores the request’s own map point and marks the capture as a demo location.
           </li>
           <li>
+            <strong>Restaurant and hotel reviews.</strong> You can write a review for today about a restaurant or hotel from the map.
+            The app stores a photo, a rating from 1 to 5, a short text, and the display name. If a location is sent when posting, an approximate location is stored so the review can be marked on site when the writer was within about 150 meters.
+            Anyone can report a review. After a few reports it is hidden.
+          </li>
+          <li>
             <strong>On-device storage.</strong> The device stores the map style choice and whether the install banner was dismissed.
           </li>
         </ul>
 
         <h2>Who can see uploads</h2>
         <p>
-          Open and fulfilled requests, including the display name, place, description, uploaded media, shot points, and submit location, are shown to anyone who can open the app.
+          Open and fulfilled requests, and today’s reviews, including the display name, place, description, uploaded media, shot points, and submit location, are shown to anyone who can open the app.
           An uploaded file is also available at its direct URL, with no sign-in check.
         </p>
 
         <h2>How long data is stored</h2>
         <p>
-          Profiles, sessions, requests, uploads, and wallet records stay in the database. There is currently no automatic deletion after a request expires.
+          Profiles, sessions, requests, uploads, reviews, and wallet records stay in the database. There is currently no automatic deletion after a request expires.
           An expired request remains stored even though it can no longer be fulfilled.
           You can ask for deletion at the address below.
         </p>
@@ -140,6 +151,7 @@ export default function PrivacyPage() {
         <ul>
           <li>Map tiles load from OpenStreetMap, and from Esri ArcGIS if those tiles are unavailable. A tile request includes the viewed map area and the browser IP address.</li>
           <li>Place search and reverse lookup are sent from the server to OpenStreetMap Nominatim, and to Komoot Photon when needed. The search text or coordinates are sent.</li>
+          <li>Restaurants and hotels in the visible map area are loaded from OpenStreetMap data through the Overpass service, and through Nominatim if Overpass is unavailable. The visible map area is sent.</li>
           <li>The app and its database are hosted by the site’s hosting provider.</li>
         </ul>
 

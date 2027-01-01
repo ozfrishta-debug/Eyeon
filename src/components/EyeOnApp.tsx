@@ -13,6 +13,8 @@ import { MAX_SHOT_SPOTS, requestSpots, type ShotSpot } from "@/lib/spots";
 import { validLatLng } from "@/lib/validate";
 import type { PickerMarker } from "./WorldMap";
 import PwaInstall, { InstallAppButton } from "./PwaInstall";
+import PlaceSheet from "./PlaceSheet";
+import { PLACE_MIN_ZOOM, type MapPlace } from "@/lib/overpass";
 
 const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
 
@@ -22,7 +24,8 @@ type Sheet =
   | { kind: "list" }
   | { kind: "request"; id: string }
   | { kind: "create-request" }
-  | { kind: "wallet" };
+  | { kind: "wallet" }
+  | { kind: "place"; place: MapPlace };
 
 type Bootstrap = {
   me: UserPublic;
@@ -76,9 +79,13 @@ export default function EyeOnApp() {
   const [requestSort, setRequestSort] = useState<"newest" | "bounty">("newest");
   const [typeFilter, setTypeFilter] = useState<"all" | RequestType>("all");
   const [viewport, setViewport] = useState<{ south: number; west: number; north: number; east: number; zoom: number } | null>(null);
+  const [places, setPlaces] = useState<MapPlace[]>([]);
+  const [showRestaurants, setShowRestaurants] = useState(true);
+  const [showHotels, setShowHotels] = useState(true);
   const eventId = useRef(0);
   const toastTimer = useRef(0);
   const placeLookup = useRef(0);
+  const placesLookup = useRef(0);
   const searchLookup = useRef(0);
   const skipSearch = useRef<string | null>(null);
 
@@ -165,6 +172,37 @@ export default function EyeOnApp() {
   }, [applyBootstrap, refresh]);
 
   const selectedRequest = sheet.kind === "request" ? requests.find((item) => item.id === sheet.id) ?? null : null;
+
+  useEffect(() => {
+    if (!viewport || viewport.zoom < PLACE_MIN_ZOOM) {
+      placesLookup.current += 1;
+      setPlaces([]);
+      return;
+    }
+    const lookup = ++placesLookup.current;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({
+        south: String(viewport.south),
+        west: String(viewport.west),
+        north: String(viewport.north),
+        east: String(viewport.east),
+        zoom: String(viewport.zoom),
+      });
+      const load = (attempt: number) => {
+        api<{ places: MapPlace[] }>(`/api/places?${params}`)
+          .then((data) => {
+            if (lookup === placesLookup.current) setPlaces(data.places ?? []);
+          })
+          .catch(() => {
+            if (attempt < 2 && lookup === placesLookup.current) {
+              window.setTimeout(() => load(attempt + 1), 900);
+            }
+          });
+      };
+      load(0);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [viewport]);
   const localHits = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q.length < 2) return [];
@@ -463,6 +501,14 @@ export default function EyeOnApp() {
     if (item) flyToSpots(requestSpots(item));
   }
 
+  function openPlace(place: MapPlace) {
+    if (requestPicker) return;
+    setSheetCollapsed(false);
+    setSheet({ kind: "place", place });
+    setTab("map");
+    setFlyTo({ lat: place.lat, lng: place.lng, zoom: Math.max(viewport?.zoom ?? 16, 16) });
+  }
+
   const sheetOpen = (tab !== "map" || sheet.kind !== "none") && !sheetCollapsed;
 
   const panel = (
@@ -484,6 +530,7 @@ export default function EyeOnApp() {
       onRequestSort={setRequestSort}
       onTypeFilter={setTypeFilter}
       onOpenRequest={openRequest}
+      onOpenPlace={openPlace}
       onClose={() => setSheet({ kind: "list" })}
       onPlaceName={(value) => {
         placeLookup.current += 1;
@@ -540,8 +587,24 @@ export default function EyeOnApp() {
         }}
         onSelectPicker={selectRequestPicker}
         onSelectRequest={openRequest}
+        onSelectPlace={openPlace}
         onViewport={setViewport}
+        places={places}
+        showRestaurants={showRestaurants}
+        showHotels={showHotels}
       />
+
+      {!requestPicker && (
+        <div
+          className="place-filters"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <button type="button" className={`chip ${showRestaurants ? "active" : ""}`} onClick={() => setShowRestaurants((value) => !value)}>מסעדות</button>
+          <button type="button" className={`chip ${showHotels ? "active" : ""}`} onClick={() => setShowHotels((value) => !value)}>בתי מלון</button>
+        </div>
+      )}
 
       <div className="search-wrap">
         <div className="search-field">
@@ -733,6 +796,7 @@ function Panel(props: {
   onRequestSort: (value: "newest" | "bounty") => void;
   onTypeFilter: (value: "all" | RequestType) => void;
   onOpenRequest: (id: string) => void;
+  onOpenPlace: (place: MapPlace) => void;
   onClose: () => void;
   onPlaceName: (value: string) => void;
   onDraftHeading: (value: number | null) => void;
@@ -749,6 +813,17 @@ function Panel(props: {
   }
   if (sheet.kind === "request" && props.selectedRequest) {
     return <RequestDetail {...props} request={props.selectedRequest} />;
+  }
+  if (sheet.kind === "place") {
+    return (
+      <PlaceSheet
+        place={sheet.place}
+        onClose={props.onClose}
+        onRefresh={props.onRefresh}
+        onToast={props.onToast}
+        onOpenRequest={props.onOpenRequest}
+      />
+    );
   }
   if (PAYMENTS_ENABLED && (sheet.kind === "wallet" || tab === "wallet")) {
     return <WalletView {...props} />;
@@ -1041,11 +1116,28 @@ function RequestDetail(props: Parameters<typeof Panel>[0] & { request: PhotoRequ
           {PAYMENTS_ENABLED && mine && <TipButtons requestId={request.id} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
         </>
       )}
-      {request.status === "open" && !mine && <FulfillForm request={request} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
-      {request.status === "open" && mine && (
+      {request.status === "open" && request.placeId && request.placeKind && (
+        <button
+          className="primary"
+          onClick={() => props.onOpenPlace({
+            id: request.placeId!,
+            kind: request.placeKind!,
+            name: request.placeName,
+            lat: request.lat,
+            lng: request.lng,
+          })}
+        >
+          {locale === "he" ? "כתוב חוות דעת" : "Write a review"}
+        </button>
+      )}
+      {request.status === "open" && !request.placeId && !mine && <FulfillForm request={request} onDone={props.onRefresh} onToast={props.onToast} onMe={props.onMe} />}
+      {request.status === "open" && !request.placeId && mine && (
         <p className="muted">
           {request.mediaKind === "video" ? t("waitingVideo") : t("waitingPhoto")}
         </p>
+      )}
+      {request.status === "open" && request.placeId && mine && (
+        <p className="muted">{locale === "he" ? "ממתינים לחוות דעת מהמקום." : "Waiting for a review from this place."}</p>
       )}
     </div>
   );
