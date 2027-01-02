@@ -41,10 +41,6 @@ html, body {
 }
 
 .place-filters {
-  position: absolute;
-  z-index: 1040;
-  top: 112px;
-  inset-inline-end: 16px;
   display: flex;
   gap: 6px;
 }
@@ -888,26 +884,35 @@ html[lang="he"] .demo-pill {
 .place-pick-banner {
   position: absolute;
   z-index: 1200;
-  top: 64px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 116px;
+  left: 12px;
+  right: auto;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: min(360px, calc(100% - 24px));
-  padding: 6px 6px 6px 14px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: min(248px, calc(100% - 24px));
+  padding: 8px;
   border-radius: 18px;
   background: rgba(16, 20, 28, 0.94);
   border: 1px solid var(--line);
   color: var(--cream);
-  text-align: center;
+  text-align: start;
+}
+
+.place-pick-banner-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .place-pick-banner span {
+  flex: 1;
   line-height: 1.3;
+  font-size: 14px;
 }
 
-.place-pick-banner button {
+.place-pick-banner-row button {
   flex: none;
   width: 36px;
   height: 36px;
@@ -918,6 +923,11 @@ html[lang="he"] .demo-pill {
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
+}
+
+.place-pick-banner .chip {
+  min-height: 36px;
+  padding: 6px 10px;
 }
 
 .place-sheet .primary.is-highlighted {
@@ -1302,11 +1312,10 @@ video.photo-hero {
   .place-open .sidebar {
     padding-top: 168px;
   }
-  html[dir="rtl"] .place-pick-banner {
-    left: calc(50% - 210px);
-  }
-  html[dir="ltr"] .place-pick-banner {
-    left: calc(50% + 210px);
+  .place-pick-banner {
+    top: 116px;
+    left: 12px;
+    right: auto;
   }
   html[dir="rtl"] .install-banner {
     left: calc(50% - 210px);
@@ -1349,10 +1358,10 @@ video.photo-hero {
   .sheet-open .search-banner,
   .sheet-open .place-pick-banner { display: none; }
   .place-pick-banner {
-    top: calc(164px + env(safe-area-inset-top));
-  }
-  .place-filters {
     top: calc(112px + env(safe-area-inset-top));
+    left: 12px;
+    right: auto;
+    width: min(248px, calc(100% - 24px));
   }
   .pin-banner {
     position: absolute;

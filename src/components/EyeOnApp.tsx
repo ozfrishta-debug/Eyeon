@@ -630,18 +630,6 @@ export default function EyeOnApp() {
         showHotels={placeLayer && showHotels}
       />
 
-      {placePicker && (
-        <div
-          className="place-filters"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          <button type="button" className={`chip ${showRestaurants ? "active" : ""}`} onClick={() => setShowRestaurants((value) => !value)}>מסעדות</button>
-          <button type="button" className={`chip ${showHotels ? "active" : ""}`} onClick={() => setShowHotels((value) => !value)}>בתי מלון</button>
-        </div>
-      )}
-
       <div className="search-wrap">
         <div className="search-field">
           <button className="search-icon-btn" type="button" aria-label={t("searchAction")} onClick={() => void submitSearch()}>
@@ -697,9 +685,21 @@ export default function EyeOnApp() {
       </div>
 
       {placePicker && (
-        <div className="place-pick-banner" role="status">
-          <span>בחר מסעדה או מלון במפה</span>
-          <button type="button" aria-label="ביטול" onClick={() => endPlaceLayer()}>✕</button>
+        <div
+          className="place-pick-banner"
+          role="status"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <div className="place-pick-banner-row">
+            <span>בחר מסעדה או מלון במפה</span>
+            <button type="button" aria-label="ביטול" onClick={() => endPlaceLayer()}>✕</button>
+          </div>
+          <div className="place-filters">
+            <button type="button" className={`chip ${showRestaurants ? "active" : ""}`} onClick={() => setShowRestaurants((value) => !value)}>מסעדות</button>
+            <button type="button" className={`chip ${showHotels ? "active" : ""}`} onClick={() => setShowHotels((value) => !value)}>בתי מלון</button>
+          </div>
         </div>
       )}
 
