@@ -82,8 +82,9 @@ export default function EyeOnApp() {
   const [typeFilter, setTypeFilter] = useState<"all" | RequestType>("all");
   const [viewport, setViewport] = useState<{ south: number; west: number; north: number; east: number; zoom: number } | null>(null);
   const [places, setPlaces] = useState<MapPlace[]>([]);
-  const [showRestaurants, setShowRestaurants] = useState(true);
-  const [showHotels, setShowHotels] = useState(true);
+  const [placeLayer, setPlaceLayer] = useState(false);
+  const [showRestaurants, setShowRestaurants] = useState(false);
+  const [showHotels, setShowHotels] = useState(false);
   const eventId = useRef(0);
   const toastTimer = useRef(0);
   const placeLookup = useRef(0);
@@ -132,7 +133,7 @@ export default function EyeOnApp() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (requestPicker) cancelRequestPicker();
-      else setPlacePicker(false);
+      else endPlaceLayer();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -178,7 +179,7 @@ export default function EyeOnApp() {
   const selectedRequest = sheet.kind === "request" ? requests.find((item) => item.id === sheet.id) ?? null : null;
 
   useEffect(() => {
-    if (!viewport || viewport.zoom < PLACE_MIN_ZOOM) {
+    if (!placeLayer || !viewport || viewport.zoom < PLACE_MIN_ZOOM) {
       placesLookup.current += 1;
       setPlaces([]);
       return;
@@ -206,7 +207,7 @@ export default function EyeOnApp() {
       load(0);
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [viewport]);
+  }, [viewport, placeLayer]);
   const localHits = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q.length < 2) return [];
@@ -488,9 +489,17 @@ export default function EyeOnApp() {
     });
   }
 
+  function endPlaceLayer() {
+    setPlacePicker(false);
+    setPlaceLayer(false);
+    setShowRestaurants(false);
+    setShowHotels(false);
+  }
+
   function startPlacePicker() {
     if (requestPicker) return;
     setPlacePicker(true);
+    setPlaceLayer(true);
     setShowRestaurants(true);
     setShowHotels(true);
     setSheetCollapsed(true);
@@ -525,6 +534,7 @@ export default function EyeOnApp() {
     if (requestPicker) return;
     const requestReview = placePicker;
     setPlacePicker(false);
+    if (!placePicker) endPlaceLayer();
     setSheetCollapsed(false);
     setSheet({ kind: "place", place, requestReview });
     setTab("map");
@@ -553,7 +563,10 @@ export default function EyeOnApp() {
       onTypeFilter={setTypeFilter}
       onOpenRequest={openRequest}
       onOpenPlace={openPlace}
-      onClose={() => setSheet({ kind: "list" })}
+      onClose={() => {
+        if (sheet.kind === "place") endPlaceLayer();
+        setSheet({ kind: "list" });
+      }}
       onPlaceName={(value) => {
         placeLookup.current += 1;
         setPlaceName(value);
@@ -613,11 +626,11 @@ export default function EyeOnApp() {
         onSelectPlace={openPlace}
         onViewport={setViewport}
         places={places}
-        showRestaurants={showRestaurants}
-        showHotels={showHotels}
+        showRestaurants={placeLayer && showRestaurants}
+        showHotels={placeLayer && showHotels}
       />
 
-      {!requestPicker && (
+      {placePicker && (
         <div
           className="place-filters"
           onPointerDown={(event) => event.stopPropagation()}
@@ -686,7 +699,7 @@ export default function EyeOnApp() {
       {placePicker && (
         <div className="place-pick-banner" role="status">
           <span>בחר מסעדה או מלון במפה</span>
-          <button type="button" aria-label="ביטול" onClick={() => setPlacePicker(false)}>✕</button>
+          <button type="button" aria-label="ביטול" onClick={() => endPlaceLayer()}>✕</button>
         </div>
       )}
 
@@ -746,8 +759,14 @@ export default function EyeOnApp() {
       {sheetOpen && (
         <section className="sheet" key={`${tab}-${sheet.kind}-${"id" in sheet ? sheet.id : ""}`}>
           <div className="sheet-toolbar">
-            <button className="sheet-handle" aria-label={t("hidePanel")} onClick={() => setSheetCollapsed(true)} />
-            <button className="tiny" onClick={() => setSheetCollapsed(true)}>{t("hide")}</button>
+            <button className="sheet-handle" aria-label={t("hidePanel")} onClick={() => {
+              if (sheet.kind === "place") endPlaceLayer();
+              setSheetCollapsed(true);
+            }} />
+            <button className="tiny" onClick={() => {
+              if (sheet.kind === "place") endPlaceLayer();
+              setSheetCollapsed(true);
+            }}>{t("hide")}</button>
           </div>
           {panel}
         </section>
@@ -782,10 +801,12 @@ export default function EyeOnApp() {
               setPickerResumeForm(false);
               setTab(id);
               if (id === "map") {
+                endPlaceLayer();
                 setSheetCollapsed(true);
                 setSheet({ kind: "none" });
                 return;
               }
+              endPlaceLayer();
               setSheetCollapsed(false);
               setSheet(id === "wallet" ? { kind: "wallet" } : { kind: "list" });
             }}

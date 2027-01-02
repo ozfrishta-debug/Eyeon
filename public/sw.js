@@ -1,4 +1,4 @@
-const CACHE = "peekspot-shell-v7";
+const CACHE = "peekspot-shell-v8";
 const SHELL = [
   "/manifest.webmanifest",
   "/favicon.ico",
