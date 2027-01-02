@@ -25,12 +25,14 @@ function localDayBounds() {
 
 export default function PlaceSheet({
   place,
+  highlightRequest = false,
   onClose,
   onRefresh,
   onToast,
   onOpenRequest,
 }: {
   place: MapPlace;
+  highlightRequest?: boolean;
   onClose: () => void;
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
@@ -168,6 +170,8 @@ export default function PlaceSheet({
   const reviews = data?.reviews ?? [];
   const empty = data != null && reviews.length === 0;
   const ready = data != null;
+  const openRequestId = data?.openRequestId ?? null;
+  const showRequest = ready && !openRequestId && (empty || highlightRequest);
 
   return (
     <div className={`stack place-sheet${ready ? " is-ready" : ""}`} dir={he ? "rtl" : "ltr"}>
@@ -192,8 +196,14 @@ export default function PlaceSheet({
         )}
       </div>
 
-      {empty && (
-        <button className="primary" disabled={busy} onClick={() => void requestReview()}>
+      {ready && openRequestId && (
+        <button className="primary" onClick={() => onOpenRequest(openRequestId)}>
+          {he ? "יש בקשת חוות דעת פתוחה מהמקום" : "A review request is already open"}
+        </button>
+      )}
+
+      {showRequest && (
+        <button className={`primary${highlightRequest ? " is-highlighted" : ""}`} disabled={busy} onClick={() => void requestReview()}>
           {he ? "בקש חוות דעת מהמקום" : "Request a review from this place"}
         </button>
       )}

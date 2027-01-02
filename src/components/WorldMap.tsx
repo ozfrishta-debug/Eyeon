@@ -57,6 +57,7 @@ type Props = {
   userLocation: { lat: number; lng: number; accuracy: number } | null;
   locating: boolean;
   pickerActive: boolean;
+  placePickActive?: boolean;
   pickerMarkers: PickerMarker[];
   activePickerId: string | null;
   draftHeading: number | null;
@@ -84,6 +85,7 @@ export default function WorldMap({
   userLocation,
   locating,
   pickerActive,
+  placePickActive = false,
   pickerMarkers,
   activePickerId,
   draftHeading,
@@ -264,11 +266,12 @@ export default function WorldMap({
           }
           if (numbered) {
             addSpotMarker(L, layer, spot.lat, spot.lng, index + 1, selected, () => {
-              if (pickerActive) {
-                clickRef.current(spot.lat, spot.lng);
-                return;
-              }
-              onSelectRequest(request.id);
+            if (pickerActive) {
+              clickRef.current(spot.lat, spot.lng);
+              return;
+            }
+            if (placePickActive) return;
+            onSelectRequest(request.id);
             });
           }
         });
@@ -290,6 +293,7 @@ export default function WorldMap({
               clickRef.current(request.lat, request.lng);
               return;
             }
+            if (placePickActive) return;
             onSelectRequest(request.id);
           });
           marker.addTo(layer);
@@ -311,6 +315,7 @@ export default function WorldMap({
               clickRef.current(request.lat, request.lng);
               return;
             }
+            if (placePickActive) return;
             onSelectRequest(request.id);
           });
           marker.addTo(layer);
@@ -381,6 +386,7 @@ export default function WorldMap({
     mapZoom,
     mobileMap,
     pickerActive,
+    placePickActive,
   ]);
 
   useEffect(() => {

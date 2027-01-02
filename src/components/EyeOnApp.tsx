@@ -26,7 +26,7 @@ type Sheet =
   | { kind: "request"; id: string }
   | { kind: "create-request" }
   | { kind: "wallet" }
-  | { kind: "place"; place: MapPlace };
+  | { kind: "place"; place: MapPlace; requestReview?: boolean };
 
 type Bootstrap = {
   me: UserPublic;
@@ -68,6 +68,7 @@ export default function EyeOnApp() {
   const [draftSpots, setDraftSpots] = useState<ShotSpot[]>([]);
   const [placeName, setPlaceName] = useState("");
   const [requestPicker, setRequestPicker] = useState(false);
+  const [placePicker, setPlacePicker] = useState(false);
   const [pickerMarkers, setPickerMarkers] = useState<PickerMarker[]>([]);
   const [activePickerId, setActivePickerId] = useState<string | null>(null);
   const [draftHeading, setDraftHeading] = useState<number | null>(null);
@@ -127,13 +128,15 @@ export default function EyeOnApp() {
   }
 
   useEffect(() => {
-    if (!requestPicker) return;
+    if (!requestPicker && !placePicker) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancelRequestPicker();
+      if (event.key !== "Escape") return;
+      if (requestPicker) cancelRequestPicker();
+      else setPlacePicker(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [requestPicker]);
+  }, [requestPicker, placePicker]);
 
   const applyBootstrap = useCallback((data: Bootstrap) => {
     setMe(data.me);
@@ -485,7 +488,23 @@ export default function EyeOnApp() {
     });
   }
 
+  function startPlacePicker() {
+    if (requestPicker) return;
+    setPlacePicker(true);
+    setShowRestaurants(true);
+    setShowHotels(true);
+    setSheetCollapsed(true);
+    setTab("map");
+    setSheet({ kind: "none" });
+    const zoom = viewport?.zoom ?? 3;
+    if (zoom < PLACE_MIN_ZOOM) {
+      const center = mapCenter();
+      setFlyTo({ lat: center.lat, lng: center.lng, zoom: 16 });
+    }
+  }
+
   function handleMapClick(lat: number, lng: number) {
+    if (placePicker) return;
     if (requestPicker) {
       if (activePicker) moveRequestPicker(activePicker.id, lat, lng);
       return;
@@ -494,7 +513,7 @@ export default function EyeOnApp() {
   }
 
   function openRequest(id: string) {
-    if (requestPicker) return;
+    if (requestPicker || placePicker) return;
     const item = requests.find((entry) => entry.id === id);
     setSheetCollapsed(false);
     setSheet({ kind: "request", id });
@@ -504,8 +523,10 @@ export default function EyeOnApp() {
 
   function openPlace(place: MapPlace) {
     if (requestPicker) return;
+    const requestReview = placePicker;
+    setPlacePicker(false);
     setSheetCollapsed(false);
-    setSheet({ kind: "place", place });
+    setSheet({ kind: "place", place, requestReview });
     setTab("map");
     setFlyTo({ lat: place.lat, lng: place.lng, zoom: Math.max(viewport?.zoom ?? 16, 16) });
   }
@@ -565,7 +586,7 @@ export default function EyeOnApp() {
   );
 
   return (
-    <div className={`app-shell ${requestPicker ? "is-pinning" : ""} ${sheetOpen ? "sheet-open" : ""}`}>
+    <div className={`app-shell ${requestPicker ? "is-pinning" : ""} ${placePicker ? "is-place-picking" : ""} ${sheetOpen ? "sheet-open" : ""} ${sheetOpen && sheet.kind === "place" ? "place-open" : ""}`}>
       <WorldMap
         requests={requests}
         selectedRequestId={selectedRequest?.id ?? null}
@@ -575,6 +596,7 @@ export default function EyeOnApp() {
         userLocation={userLocation}
         locating={locating}
         pickerActive={requestPicker}
+        placePickActive={placePicker}
         pickerMarkers={pickerMarkers}
         activePickerId={activePickerId}
         draftHeading={draftHeading}
@@ -661,6 +683,13 @@ export default function EyeOnApp() {
         )}
       </div>
 
+      {placePicker && (
+        <div className="place-pick-banner" role="status">
+          <span>בחר מסעדה או מלון במפה</span>
+          <button type="button" aria-label="ביטול" onClick={() => setPlacePicker(false)}>✕</button>
+        </div>
+      )}
+
       {requestPicker && pickerPin && (
         <div className="pin-picker" role="dialog" aria-label={t("pinPickerHint")}>
           <div className="pin-picker-copy">
@@ -724,12 +753,15 @@ export default function EyeOnApp() {
         </section>
       )}
 
-      <PwaInstall blocked={requestPicker || sheetOpen} />
+      <PwaInstall blocked={requestPicker || placePicker || sheetOpen} />
 
-      {(sheetCollapsed || sheet.kind === "none") && !requestPicker ? (
+      {!requestPicker && !placePicker ? (
         <div className="fab-wrap">
           <button className="fab" type="button" aria-label={t("fabRequest")} onClick={() => startRequestPicker()}>
             {t("fabRequest")}
+          </button>
+          <button className="fab fab-review" type="button" aria-label="בקש חוות דעת" onClick={() => startPlacePicker()}>
+            בקש חוות דעת
           </button>
         </div>
       ) : null}
@@ -819,6 +851,7 @@ function Panel(props: {
     return (
       <PlaceSheet
         place={sheet.place}
+        highlightRequest={Boolean(sheet.requestReview)}
         onClose={props.onClose}
         onRefresh={props.onRefresh}
         onToast={props.onToast}
