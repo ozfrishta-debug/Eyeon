@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { isPlaceId, isPlaceKind, type MapPlace } from "./overpass";
+import { indexedPlaceById, toMapPlace } from "./place-index";
 import type { PlaceReview } from "./place-types";
 import { asNumber, cleanText, validLatLng } from "./validate";
 
@@ -56,8 +57,14 @@ export async function getPlace(id: string): Promise<MapPlace | null> {
     [id],
   );
   const row = rows[0];
-  if (!row || !isPlaceKind(row.kind)) return null;
-  return { id: row.id, kind: row.kind, name: row.name, lat: Number(row.lat), lng: Number(row.lng) };
+  if (row && isPlaceKind(row.kind)) {
+    return { id: row.id, kind: row.kind, name: row.name, lat: Number(row.lat), lng: Number(row.lng) };
+  }
+  const indexed = await indexedPlaceById(id);
+  if (!indexed) return null;
+  const place = toMapPlace(indexed);
+  await upsertPlaces([place]);
+  return place;
 }
 
 export function readPlaceInput(id: string, input: { kind?: unknown; name?: unknown; lat?: unknown; lng?: unknown }): MapPlace | null {

@@ -75,7 +75,7 @@ export default function PrivacyPage() {
         <ul>
           <li>אריחי מפה נטענים מ-OpenStreetMap, ואם הם לא זמינים מ-Esri ArcGIS. הבקשה לאריח כוללת את אזור המפה ואת כתובת ה-IP של הדפדפן.</li>
           <li>חיפוש מקום וזיהוי שם של נקודה נשלחים מהשרת אל Nominatim של OpenStreetMap, ואם צריך אל Photon של Komoot. נשלחים טקסט החיפוש או הקואורדינטות.</li>
-          <li>רשימת מסעדות ובתי מלון באזור המפה נטענת מנתוני OpenStreetMap דרך שירות Overpass, ואם הוא לא זמין דרך Nominatim. נשלח אזור המפה הגלוי.</li>
+          <li>רשימת מסעדות ובתי מלון לחיפוש ולמפה נשמרת בשרת מנתוני OpenStreetMap. © התורמים ל-OpenStreetMap, והנתונים זמינים לפי רישיון ODbL. אם המאגר עדיין לא נטען, האזור הגלוי נשלח אל Overpass או Nominatim.</li>
           <li>האפליקציה ומסד הנתונים מתארחים אצל ספק האחסון של האתר.</li>
         </ul>
 
@@ -160,7 +160,7 @@ export default function PrivacyPage() {
         <ul>
           <li>Map tiles load from OpenStreetMap, and from Esri ArcGIS if those tiles are unavailable. A tile request includes the viewed map area and the browser IP address.</li>
           <li>Place search and reverse lookup are sent from the server to OpenStreetMap Nominatim, and to Komoot Photon when needed. The search text or coordinates are sent.</li>
-          <li>Restaurants and hotels in the visible map area are loaded from OpenStreetMap data through the Overpass service, and through Nominatim if Overpass is unavailable. The visible map area is sent.</li>
+          <li>Restaurant and hotel search and map pins use an OpenStreetMap index stored on the server. © OpenStreetMap contributors, available under the ODbL. If that index is not loaded yet, the visible map area is sent to Overpass or Nominatim.</li>
           <li>The app and its database are hosted by the site’s hosting provider.</li>
         </ul>
 

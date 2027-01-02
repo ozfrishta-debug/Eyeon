@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "refresh-places": "node --experimental-strip-types --import ./scripts/register-ts.mjs scripts/refresh-places.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",

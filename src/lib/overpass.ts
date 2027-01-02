@@ -18,6 +18,7 @@ const USER_AGENT = "PeekSpot/1.0 (https://eyeon.apps.grok.bot)";
 const ENDPOINTS = [
   "https://overpass.private.coffee/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
+  "https://maps.vk.com/osm/tools/overpass/api/interpreter",
   "https://overpass-api.de/api/interpreter",
 ];
 
@@ -30,7 +31,7 @@ export function isPlaceKind(value: unknown): value is PlaceKind {
 }
 
 export function isPlaceId(value: string) {
-  return /^(node|way)-\d+$/.test(value);
+  return /^(node|way|relation)-\d+$/.test(value);
 }
 
 function roundCoord(value: number) {

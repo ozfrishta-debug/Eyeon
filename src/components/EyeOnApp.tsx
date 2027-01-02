@@ -57,6 +57,7 @@ export default function EyeOnApp() {
   const [toast, setToast] = useState("");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Array<{ label: string; lat: number; lng: number; zoom: number; kind: "city" | "address" }>>([]);
+  const [placeHits, setPlaceHits] = useState<Array<{ id: string; kind: "restaurant" | "hotel"; name: string; city: string; lat: number; lng: number }>>([]);
   const [searching, setSearching] = useState(false);
   const [searchMiss, setSearchMiss] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -222,6 +223,7 @@ export default function EyeOnApp() {
     if (q.length < 2) {
       skipSearch.current = null;
       setResults([]);
+      setPlaceHits([]);
       setSearching(false);
       setSearchMiss(false);
       return;
@@ -252,27 +254,42 @@ export default function EyeOnApp() {
     const q = value.trim();
     if (q.length < 2) {
       setResults([]);
+      setPlaceHits([]);
       setSearching(false);
       setSearchMiss(false);
       setSearchOpen(false);
-      return [];
+      return { places: [], addresses: [] };
     }
     const lookup = ++searchLookup.current;
     setSearching(true);
     setSearchMiss(false);
+    const center = mapCenter();
+    const placeParams = new URLSearchParams({
+      q,
+      lang: locale,
+      lat: String(center.lat),
+      lng: String(center.lng),
+    });
     try {
-      const data = await api<{ results: Array<{ label: string; lat: number; lng: number; zoom: number; kind: "city" | "address" }> }>(
-        `/api/geocode?q=${encodeURIComponent(q)}&lang=${locale}`,
-      );
-      if (lookup !== searchLookup.current) return [];
-      setResults(data.results);
-      setSearchMiss(data.results.length === 0);
-      return data.results;
+      const [placeData, addressData] = await Promise.all([
+        api<{ places: Array<{ id: string; kind: "restaurant" | "hotel"; name: string; city: string; lat: number; lng: number }> }>(
+          `/api/places/search?${placeParams}`,
+        ).catch(() => ({ places: [] })),
+        api<{ results: Array<{ label: string; lat: number; lng: number; zoom: number; kind: "city" | "address" }> }>(
+          `/api/geocode?q=${encodeURIComponent(q)}&lang=${locale}`,
+        ).catch(() => ({ results: [] })),
+      ]);
+      if (lookup !== searchLookup.current) return { places: [], addresses: [] };
+      setPlaceHits(placeData.places);
+      setResults(addressData.results);
+      setSearchMiss(placeData.places.length === 0 && addressData.results.length === 0);
+      return { places: placeData.places, addresses: addressData.results };
     } catch {
-      if (lookup !== searchLookup.current) return [];
+      if (lookup !== searchLookup.current) return { places: [], addresses: [] };
       setResults([]);
+      setPlaceHits([]);
       setSearchMiss(true);
-      return [];
+      return { places: [], addresses: [] };
     } finally {
       if (lookup === searchLookup.current) setSearching(false);
     }
@@ -281,6 +298,7 @@ export default function EyeOnApp() {
   function chooseAddress(hit: { label: string; lat: number; lng: number; zoom: number }) {
     const short = (hit.label.split(",")[0] ?? hit.label).trim();
     setResults([]);
+    setPlaceHits([]);
     setSearchMiss(false);
     setSearchOpen(false);
     skipSearch.current = short;
@@ -291,10 +309,37 @@ export default function EyeOnApp() {
     setSheetCollapsed(true);
   }
 
+  function chooseIndexedPlace(hit: { id: string; kind: "restaurant" | "hotel"; name: string; city: string; lat: number; lng: number }) {
+    setResults([]);
+    setPlaceHits([]);
+    setSearchMiss(false);
+    setSearchOpen(false);
+    skipSearch.current = hit.name;
+    setQuery(hit.name);
+    setSearchPin(null);
+    if (requestPicker) cancelRequestPicker();
+    setPlacePicker(true);
+    setPlaceLayer(true);
+    setShowRestaurants(true);
+    setShowHotels(true);
+    setFlyTo({ lat: hit.lat, lng: hit.lng, zoom: 16 });
+    setSheetCollapsed(false);
+    setSheet({
+      kind: "place",
+      place: { id: hit.id, kind: hit.kind, name: hit.name, lat: hit.lat, lng: hit.lng },
+      requestReview: true,
+    });
+    setTab("map");
+  }
+
   async function submitSearch() {
     const hits = await searchPlaces(query);
-    if (hits[0]) {
-      chooseAddress(hits[0]);
+    if (hits.places[0]) {
+      chooseIndexedPlace(hits.places[0]);
+      return;
+    }
+    if (hits.addresses[0]) {
+      chooseAddress(hits.addresses[0]);
       return;
     }
     const local = localHits[0];
@@ -661,8 +706,17 @@ export default function EyeOnApp() {
             }}
           />
         </div>
-        {searchOpen && (results.length > 0 || localHits.length > 0 || searching || searchMiss) && query.trim().length >= 2 && (
+        {searchOpen && (placeHits.length > 0 || results.length > 0 || localHits.length > 0 || searching || searchMiss) && query.trim().length >= 2 && (
           <div className="search-results">
+            {placeHits.map((item) => (
+              <button key={item.id} className="search-place" onClick={() => chooseIndexedPlace(item)}>
+                <span className="search-place-icon" aria-hidden="true">{item.kind === "hotel" ? "🏨" : "🍽️"}</span>
+                <span>
+                  <strong>{item.name}</strong>
+                  {item.city ? <span className="search-place-city">{item.city}</span> : null}
+                </span>
+              </button>
+            ))}
             {localHits.map((item) => (
               <button
                 key={`${item.kind}-${item.id}`}
@@ -683,7 +737,7 @@ export default function EyeOnApp() {
                 {item.label}
               </button>
             ))}
-            {searching && results.length === 0 && localHits.length === 0 && <div className="search-empty">{t("searchingPlaces")}</div>}
+            {searching && placeHits.length === 0 && results.length === 0 && localHits.length === 0 && <div className="search-empty">{t("searchingPlaces")}</div>}
             {!searching && searchMiss && localHits.length === 0 && <div className="search-empty">{t("noSearchResults")}</div>}
           </div>
         )}
@@ -755,6 +809,9 @@ export default function EyeOnApp() {
             }}>{t("hide")}</button>
           </div>
           {panel}
+          <p className="sheet-attribution">
+            © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors
+          </p>
         </section>
       )}
 

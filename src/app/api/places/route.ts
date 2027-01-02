@@ -3,6 +3,7 @@ import { resolveUser, withSessionCookie } from "@/lib/api-session";
 import { ready } from "@/lib/ready";
 import { asNumber } from "@/lib/validate";
 import { loadPlacesInBounds } from "@/lib/overpass";
+import { listIndexedPlacesInBounds } from "@/lib/place-index";
 import { listStoredPlacesInBounds, upsertPlaces } from "@/lib/places";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const places = await loadPlacesInBounds({ south, west, north, east, zoom });
+    const indexed = await listIndexedPlacesInBounds({ south, west, north, east, zoom });
+    const places = indexed ?? await loadPlacesInBounds({ south, west, north, east, zoom });
     if (places.length > 0) await upsertPlaces(places);
     return withSessionCookie(json({ places }), cookie);
   } catch {
