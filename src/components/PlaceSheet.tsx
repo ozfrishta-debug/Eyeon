@@ -26,6 +26,7 @@ function localDayBounds() {
 export default function PlaceSheet({
   place,
   highlightRequest = false,
+  placeActions = false,
   onClose,
   onRefresh,
   onToast,
@@ -33,6 +34,7 @@ export default function PlaceSheet({
 }: {
   place: MapPlace;
   highlightRequest?: boolean;
+  placeActions?: boolean;
   onClose: () => void;
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
@@ -48,6 +50,8 @@ export default function PlaceSheet({
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [specialOpen, setSpecialOpen] = useState(false);
+  const [specialText, setSpecialText] = useState("");
 
   async function load() {
     const day = localDayBounds();
@@ -71,6 +75,8 @@ export default function PlaceSheet({
     setStars(5);
     setData(null);
     setLoadError("");
+    setSpecialOpen(false);
+    setSpecialText("");
     load().catch((err: Error) => {
       const message = err.message || (he ? "לא ניתן לטעון חוות דעת" : "Could not load reviews");
       setLoadError(message);
@@ -138,6 +144,38 @@ export default function PlaceSheet({
     }
   }
 
+  async function createPlaceRequest(requestType: "free_photo" | "free_video" | "special_request", prompt: string) {
+    const placeName = place.name.trim().slice(0, 80);
+    if (placeName.length < 2) {
+      onToast(he ? "למקום אין שם תקין" : "This place has no usable name");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await api<{ request: { id: string } }>("/api/requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          lat: place.lat,
+          lng: place.lng,
+          placeName,
+          prompt,
+          requestType,
+          bountyCents: 0,
+          expiryId: "24h",
+          spots: [{ lat: place.lat, lng: place.lng, headingDeg: null }],
+        }),
+      });
+      await onRefresh();
+      onToast(he ? "הבקשה פורסמה." : "Request posted.");
+      if (result.request?.id) onOpenRequest(result.request.id);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : he ? "לא ניתן ליצור את הבקשה" : "Could not create the request");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function requestReview() {
     setBusy(true);
     try {
@@ -174,7 +212,7 @@ export default function PlaceSheet({
   const showRequest = ready && !openRequestId && (empty || highlightRequest);
 
   return (
-    <div className={`stack place-sheet${ready ? " is-ready" : ""}`} dir={he ? "rtl" : "ltr"}>
+    <div className={`stack place-sheet${ready ? " is-ready" : ""}${placeActions ? " is-actions" : ""}`} dir={he ? "rtl" : "ltr"}>
       <div className="spread">
         <div>
           <h2 className="panel-title">{place.name}</h2>
@@ -182,6 +220,56 @@ export default function PlaceSheet({
         </div>
         <button className="tiny" onClick={onClose}>{he ? "סגור" : "Close"}</button>
       </div>
+
+      {placeActions && (
+        <div className="place-actions">
+          <button
+            type="button"
+            disabled={busy || !ready}
+            onClick={() => {
+              if (openRequestId) onOpenRequest(openRequestId);
+              else void requestReview();
+            }}
+          >
+            {he ? "בקש חוות דעת" : "Request a review"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void createPlaceRequest("free_photo", he ? "תמונה עדכנית מהמקום" : "A current photo from this place")}>
+            {he ? "בקש תמונה" : "Request a photo"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void createPlaceRequest("free_video", he ? "סרטון עדכני מהמקום" : "A current video from this place")}>
+            {he ? "בקש סרטון" : "Request a video"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => setSpecialOpen(true)}>
+            {he ? "בקשה מיוחדת" : "Special request"}
+          </button>
+        </div>
+      )}
+
+      {placeActions && specialOpen && (
+        <div className="stack">
+          <textarea
+            value={specialText}
+            maxLength={180}
+            placeholder={he ? "מה תרצו לדעת מהמקום?" : "What do you want to know from this place?"}
+            onChange={(event) => setSpecialText(event.target.value)}
+          />
+          <button
+            className="primary"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              const prompt = specialText.trim();
+              if (prompt.length < 8) {
+                onToast(he ? "כתבו תיאור קצר, לפחות 8 תווים" : "Write a short description of at least 8 characters");
+                return;
+              }
+              void createPlaceRequest("special_request", prompt);
+            }}
+          >
+            {he ? "שלח בקשה מיוחדת" : "Send special request"}
+          </button>
+        </div>
+      )}
 
       <div className="place-score">
         {!ready ? (
@@ -196,13 +284,13 @@ export default function PlaceSheet({
         )}
       </div>
 
-      {ready && openRequestId && (
+      {!placeActions && ready && openRequestId && (
         <button className="primary" onClick={() => onOpenRequest(openRequestId)}>
           {he ? "יש בקשת חוות דעת פתוחה מהמקום" : "A review request is already open"}
         </button>
       )}
 
-      {showRequest && (
+      {!placeActions && showRequest && (
         <button className={`primary${highlightRequest ? " is-highlighted" : ""}`} disabled={busy} onClick={() => void requestReview()}>
           {he ? "בקש חוות דעת מהמקום" : "Request a review from this place"}
         </button>

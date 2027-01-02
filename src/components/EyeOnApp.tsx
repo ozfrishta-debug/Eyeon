@@ -522,7 +522,8 @@ export default function EyeOnApp() {
   }
 
   function openRequest(id: string) {
-    if (requestPicker || placePicker) return;
+    if (requestPicker) return;
+    if (placePicker) endPlaceLayer();
     const item = requests.find((entry) => entry.id === id);
     setSheetCollapsed(false);
     setSheet({ kind: "request", id });
@@ -533,7 +534,6 @@ export default function EyeOnApp() {
   function openPlace(place: MapPlace) {
     if (requestPicker) return;
     const requestReview = placePicker;
-    setPlacePicker(false);
     if (!placePicker) endPlaceLayer();
     setSheetCollapsed(false);
     setSheet({ kind: "place", place, requestReview });
@@ -564,6 +564,11 @@ export default function EyeOnApp() {
       onOpenRequest={openRequest}
       onOpenPlace={openPlace}
       onClose={() => {
+        if (sheet.kind === "place" && placePicker) {
+          setSheet({ kind: "none" });
+          setSheetCollapsed(true);
+          return;
+        }
         if (sheet.kind === "place") endPlaceLayer();
         setSheet({ kind: "list" });
       }}
@@ -684,25 +689,6 @@ export default function EyeOnApp() {
         )}
       </div>
 
-      {placePicker && (
-        <div
-          className="place-pick-banner"
-          role="status"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          <div className="place-pick-banner-row">
-            <span>בחר מסעדה או מלון במפה</span>
-            <button type="button" aria-label="ביטול" onClick={() => endPlaceLayer()}>✕</button>
-          </div>
-          <div className="place-filters">
-            <button type="button" className={`chip ${showRestaurants ? "active" : ""}`} onClick={() => setShowRestaurants((value) => !value)}>מסעדות</button>
-            <button type="button" className={`chip ${showHotels ? "active" : ""}`} onClick={() => setShowHotels((value) => !value)}>בתי מלון</button>
-          </div>
-        </div>
-      )}
-
       {requestPicker && pickerPin && (
         <div className="pin-picker" role="dialog" aria-label={t("pinPickerHint")}>
           <div className="pin-picker-copy">
@@ -760,11 +746,11 @@ export default function EyeOnApp() {
         <section className="sheet" key={`${tab}-${sheet.kind}-${"id" in sheet ? sheet.id : ""}`}>
           <div className="sheet-toolbar">
             <button className="sheet-handle" aria-label={t("hidePanel")} onClick={() => {
-              if (sheet.kind === "place") endPlaceLayer();
+              if (sheet.kind === "place" && !placePicker) endPlaceLayer();
               setSheetCollapsed(true);
             }} />
             <button className="tiny" onClick={() => {
-              if (sheet.kind === "place") endPlaceLayer();
+              if (sheet.kind === "place" && !placePicker) endPlaceLayer();
               setSheetCollapsed(true);
             }}>{t("hide")}</button>
           </div>
@@ -774,12 +760,21 @@ export default function EyeOnApp() {
 
       <PwaInstall blocked={requestPicker || placePicker || sheetOpen} />
 
-      {!requestPicker && !placePicker ? (
+      {!requestPicker ? (
         <div className="fab-wrap">
-          <button className="fab" type="button" aria-label={t("fabRequest")} onClick={() => startRequestPicker()}>
+          <button className="fab" type="button" aria-label={t("fabRequest")} onClick={() => {
+            if (placePicker) endPlaceLayer();
+            startRequestPicker();
+          }}>
             {t("fabRequest")}
           </button>
-          <button className="fab fab-review" type="button" aria-label="בקש חוות דעת" onClick={() => startPlacePicker()}>
+          <button
+            className={`fab fab-review${placePicker ? " is-active" : ""}`}
+            type="button"
+            aria-label="בקש חוות דעת"
+            aria-pressed={placePicker}
+            onClick={() => (placePicker ? endPlaceLayer() : startPlacePicker())}
+          >
             בקש חוות דעת
           </button>
         </div>
@@ -873,6 +868,7 @@ function Panel(props: {
       <PlaceSheet
         place={sheet.place}
         highlightRequest={Boolean(sheet.requestReview)}
+        placeActions={Boolean(sheet.requestReview)}
         onClose={props.onClose}
         onRefresh={props.onRefresh}
         onToast={props.onToast}

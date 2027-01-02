@@ -881,6 +881,38 @@ html[lang="he"] .demo-pill {
   background: #f08c00;
 }
 
+.fab.fab-review.is-active {
+  background: #ffb703;
+  box-shadow: 0 0 0 3px #fff4d6, 0 0 0 6px rgba(255, 159, 28, 0.9), 0 8px 18px rgba(255, 159, 28, 0.34);
+}
+
+.place-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.place-actions button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: #ff9f1c;
+  color: #1a120e;
+  font-weight: 700;
+  padding: 10px 8px;
+  cursor: pointer;
+  white-space: normal;
+}
+
+.place-sheet.is-actions .review-card {
+  padding: 8px;
+}
+
+.place-sheet.is-actions .review-card img {
+  max-height: 120px;
+  object-fit: cover;
+}
+
 .place-pick-banner {
   position: absolute;
   z-index: 1200;
@@ -1309,9 +1341,6 @@ video.photo-hero {
     top: 64px;
     inset-inline-start: 16px;
   }
-  .place-open .sidebar {
-    padding-top: 168px;
-  }
   .place-pick-banner {
     top: 116px;
     left: 12px;
@@ -1350,7 +1379,6 @@ video.photo-hero {
   .is-pinning .map-controls,
   .is-pinning .place-filters,
   .is-pinning .fab-wrap,
-  .is-place-picking .fab-wrap,
   .sheet-open .map-style-switch,
   .sheet-open .map-controls,
   .sheet-open .place-filters,
