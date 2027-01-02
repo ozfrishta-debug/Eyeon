@@ -678,6 +678,7 @@ export default function EyeOnApp() {
         places={places}
         showRestaurants={placeLayer && showRestaurants}
         showHotels={placeLayer && showHotels}
+        selectedPlaceId={sheet.kind === "place" ? sheet.place.id : null}
       />
 
       <div className="search-wrap">

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PhotoRequest } from "@/lib/types";
-import type { MapPlace } from "@/lib/overpass";
+import { PLACE_MIN_ZOOM, type MapPlace } from "@/lib/overpass";
 import { PAYMENTS_ENABLED } from "@/lib/config";
 import { localizedBadge, t, type Locale } from "@/lib/i18n";
 import { requestSpots, type ShotSpot } from "@/lib/spots";
@@ -40,6 +40,42 @@ function escapeAttr(value: string) {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+function truncatePlaceLabel(name: string) {
+  const chars = Array.from(name.trim());
+  if (chars.length <= 22) return chars.join("");
+  return `${chars.slice(0, 22).join("")}…`;
+}
+
+function rectsOverlap(a: DOMRect, b: DOMRect, pad = 2) {
+  return !(a.right + pad <= b.left || a.left - pad >= b.right || a.bottom + pad <= b.top || a.top - pad >= b.bottom);
+}
+
+type PlaceMarkerEntry = {
+  place: MapPlace;
+  marker: import("leaflet").Marker;
+  label: string;
+};
+
+function placeMarkerIcon(
+  L: typeof import("leaflet"),
+  place: MapPlace,
+  label: string,
+  side: "right" | "left" | "hidden",
+  labelWidth: number,
+) {
+  const hidden = side === "hidden";
+  const left = side === "left";
+  const width = hidden ? 32 : 36 + labelWidth;
+  const anchorX = left ? width - 16 : 16;
+  const kind = place.kind === "hotel" ? "is-hotel" : "is-restaurant";
+  return L.divIcon({
+    className: "pin-wrap",
+    html: `<button class="place-marker ${kind}${left ? " is-left" : ""}${hidden ? " is-label-hidden" : ""}" type="button" aria-label="${escapeAttr(place.name)}"><span class="place-pin ${kind}">${place.kind === "hotel" ? "🏨" : "🍽️"}</span><span class="place-pin-label">${escapeAttr(label)}</span></button>`,
+    iconSize: [width, 32],
+    iconAnchor: [anchorX, 16],
+  });
+}
+
 function storeMapStyle(style: MapStyle) {
   try {
     window.localStorage.setItem(MAP_STYLE_KEY, style);
@@ -74,6 +110,7 @@ type Props = {
   places?: MapPlace[];
   showRestaurants?: boolean;
   showHotels?: boolean;
+  selectedPlaceId?: string | null;
 };
 
 export default function WorldMap({
@@ -102,6 +139,7 @@ export default function WorldMap({
   places = [],
   showRestaurants = true,
   showHotels = true,
+  selectedPlaceId = null,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
@@ -123,6 +161,8 @@ export default function WorldMap({
   const pickerSelectRef = useRef(onSelectPicker);
   const viewportRef = useRef(onViewport);
   const placeSelectRef = useRef(onSelectPlace);
+  const selectedPlaceIdRef = useRef(selectedPlaceId);
+  const placeMarkersRef = useRef<PlaceMarkerEntry[]>([]);
   const localeRef = useRef(locale);
   const [ready, setReady] = useState(false);
   const [mapZoom, setMapZoom] = useState(2.4);
@@ -136,6 +176,7 @@ export default function WorldMap({
   if (!pinDraggingRef.current && !aimingRef.current) pickerStateRef.current = pickerMarkers;
   viewportRef.current = onViewport;
   placeSelectRef.current = onSelectPlace;
+  selectedPlaceIdRef.current = selectedPlaceId;
   localeRef.current = locale;
   mapStyleRef.current = mapStyle;
 
@@ -389,21 +430,21 @@ export default function WorldMap({
     placePickActive,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const L = leafletRef.current;
+    const map = mapRef.current;
     const layer = placeLayerRef.current;
-    if (!L || !layer) return;
+    if (!L || !map || !layer) return;
     layer.clearLayers();
+    const entries: PlaceMarkerEntry[] = [];
     for (const place of places) {
       if (place.kind === "restaurant" && !showRestaurants) continue;
       if (place.kind === "hotel" && !showHotels) continue;
-      const icon = L.divIcon({
-        className: "pin-wrap",
-        html: `<button class="place-pin ${place.kind === "hotel" ? "is-hotel" : "is-restaurant"}" type="button" aria-label="${escapeAttr(place.name)}">${place.kind === "hotel" ? "🏨" : "🍽️"}</button>`,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
+      const label = truncatePlaceLabel(place.name);
+      const marker = L.marker([place.lat, place.lng], {
+        icon: placeMarkerIcon(L, place, label, "right", 120),
+        zIndexOffset: place.id === selectedPlaceId ? 640 : 520,
       });
-      const marker = L.marker([place.lat, place.lng], { icon, zIndexOffset: 520 });
       marker.on("click", (event) => {
         L.DomEvent.stopPropagation(event);
         if (pickerActive) {
@@ -413,8 +454,26 @@ export default function WorldMap({
         placeSelectRef.current?.(place);
       });
       marker.addTo(layer);
+      entries.push({ place, marker, label });
     }
-  }, [places, showRestaurants, showHotels, pickerActive, ready]);
+    placeMarkersRef.current = entries;
+    layoutPlaceLabels(L, map, entries, selectedPlaceId);
+  }, [places, showRestaurants, showHotels, pickerActive, ready, selectedPlaceId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const relayout = () => {
+      const L = leafletRef.current;
+      if (L) layoutPlaceLabels(L, map, placeMarkersRef.current, selectedPlaceIdRef.current);
+    };
+    map.on("moveend", relayout);
+    map.on("zoomend", relayout);
+    return () => {
+      map.off("moveend", relayout);
+      map.off("zoomend", relayout);
+    };
+  }, [ready]);
 
   useEffect(() => {
     const L = leafletRef.current;
@@ -843,6 +902,81 @@ function bindAimOverlay(
     window.removeEventListener("pointercancel", endDrag);
     overlay.removeEventListener("click", stop);
   };
+}
+
+function visibleOverlayBoxes() {
+  const boxes: DOMRect[] = [];
+  const nodes = document.querySelectorAll(".search-wrap, .fab-wrap, .map-controls, .map-style-switch, .bottom-nav, .sheet, .sidebar, .leaflet-control-zoom, .leaflet-control-attribution, .locate-btn");
+  for (const node of nodes) {
+    const style = window.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    const box = node.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0) boxes.push(box);
+  }
+  return boxes;
+}
+
+function layoutPlaceLabels(
+  L: typeof import("leaflet"),
+  map: import("leaflet").Map,
+  entries: PlaceMarkerEntry[],
+  selectedPlaceId: string | null,
+) {
+  const showLabels = map.getZoom() >= PLACE_MIN_ZOOM;
+  if (!showLabels || entries.length === 0) {
+    for (const entry of entries) {
+      entry.marker.setIcon(placeMarkerIcon(L, entry.place, entry.label, "hidden", 32));
+    }
+    return;
+  }
+
+  const center = map.getCenter();
+  const mapBox = map.getContainer().getBoundingClientRect();
+  const chrome = visibleOverlayBoxes();
+  const ranked = [...entries].sort((a, b) => {
+    const selected = Number(b.place.id === selectedPlaceId) - Number(a.place.id === selectedPlaceId);
+    if (selected) return selected;
+    return map.distance(center, [a.place.lat, a.place.lng]) - map.distance(center, [b.place.lat, b.place.lng]);
+  });
+
+  const occupied: DOMRect[] = [...chrome];
+  const pinBoxes = new Map<string, DOMRect>();
+  for (const entry of entries) {
+    entry.marker.setIcon(placeMarkerIcon(L, entry.place, entry.label, "right", 148));
+    const pin = entry.marker.getElement()?.querySelector(".place-pin");
+    if (!pin) continue;
+    const box = pin.getBoundingClientRect();
+    pinBoxes.set(entry.place.id, box);
+    occupied.push(box);
+  }
+
+  for (const entry of ranked) {
+    const selected = entry.place.id === selectedPlaceId;
+    const labelNode = entry.marker.getElement()?.querySelector(".place-pin-label") as HTMLElement | null;
+    const labelWidth = Math.max(28, Math.ceil(labelNode?.scrollWidth || labelNode?.getBoundingClientRect().width || 80));
+    const ownPin = pinBoxes.get(entry.place.id);
+    const fits = (side: "right" | "left") => {
+      entry.marker.setIcon(placeMarkerIcon(L, entry.place, entry.label, side, labelWidth));
+      const label = entry.marker.getElement()?.querySelector(".place-pin-label");
+      if (!label) return false;
+      const box = label.getBoundingClientRect();
+      const inside = box.left >= mapBox.left + 2 && box.right <= mapBox.right - 2 && box.top >= mapBox.top + 2 && box.bottom <= mapBox.bottom - 2;
+      if (!inside) return false;
+      return !occupied.some((other) => other !== ownPin && rectsOverlap(box, other, 3));
+    };
+    if (fits("right") || fits("left")) {
+      const label = entry.marker.getElement()?.querySelector(".place-pin-label");
+      if (label) occupied.push(label.getBoundingClientRect());
+      continue;
+    }
+    if (selected) {
+      entry.marker.setIcon(placeMarkerIcon(L, entry.place, entry.label, "right", labelWidth));
+      const label = entry.marker.getElement()?.querySelector(".place-pin-label");
+      if (label) occupied.push(label.getBoundingClientRect());
+      continue;
+    }
+    entry.marker.setIcon(placeMarkerIcon(L, entry.place, entry.label, "hidden", labelWidth));
+  }
 }
 
 function addHeadingMarker(
